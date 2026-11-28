@@ -6,8 +6,11 @@ import { scrubText } from './privacy.js';
  * Drafts of client messages (SPEC 5.7.3). A message to the client is written as a draft first, and a person sends
  * it: agents draft, people approve. A draft is a file in comms/drafts/ (`<date>-<time>-<slug>.draft.json`):
  *
- *   { "kind": "draft", "at", "author", "via", "text", "to": "client" | [cc keys], "attachments"?,
+ *   { "kind": "draft", "at", "author", "via", "subject"?, "text", "to": "client" | [cc keys], "attachments"?,
  *     "updated_at"?, "updated_by"? }
+ *
+ * A message to the client is an email to them, so a draft has a subject line of its own. A draft written with a
+ * "Subject: ..." first line (as agents tend to) has it lifted out into `subject`.
  *
  * Drafts are seen by the team (pages show them as "Draft awaiting approval"), never by the client, and are not part
  * of the conversation: readComms lists only comms/ itself. Sending one posts it to comms/ as a message to the
@@ -17,6 +20,7 @@ import { scrubText } from './privacy.js';
 export const DRAFTS_DIR = `${COMMS_DIR}/drafts`;
 const DRAFT_FILE = /^comms\/drafts\/[^/]+\.draft\.json$/;
 export const MAX_DRAFT = 20_000;
+export const MAX_SUBJECT = 300;
 
 export const isDraftPath = (p) => DRAFT_FILE.test(String(p || ''));
 
@@ -36,11 +40,32 @@ function checkText(text) {
   return scrubText(t);
 }
 
+const SUBJECT_LINE = /^\s*subject:[ \t]*([^\r\n]*)\r?\n(?:[ \t]*\r?\n)?/i;
+
+/** One line, trimmed, at most MAX_SUBJECT characters; '' for none. */
+export function cleanSubject(subject) {
+  const s = String(subject ?? '').replace(/\s+/g, ' ').trim();
+  if (s.length > MAX_SUBJECT) throw new ValidationError(`A subject is at most ${MAX_SUBJECT} characters`);
+  return scrubText(s).text;
+}
+
+/**
+ * The subject and body of a draft: `subject` when given, else a "Subject: ..." first line of the text, taken out of
+ * the body. { subject, text }.
+ */
+export function splitSubject(text, subject) {
+  const t = String(text ?? '');
+  if (subject !== undefined && subject !== null) return { subject: cleanSubject(subject), text: t };
+  const m = t.match(SUBJECT_LINE);
+  return m ? { subject: cleanSubject(m[1]), text: t.slice(m[0].length) } : { subject: '', text: t };
+}
+
 /** Write a new draft. `to`: "client" (every client CC when it is sent) or CC keys/addresses. Returns { path, draft, removed? }. */
-export async function writeDraft(folio, { text, to = 'client', attachments = [], actor, via = 'folio-lib' }) {
-  const { text: clean, removed, total } = checkText(text);
+export async function writeDraft(folio, { subject, text, to = 'client', attachments = [], actor, via = 'folio-lib' }) {
+  const parts = splitSubject(text, subject);
+  const { text: clean, removed, total } = checkText(parts.text);
   const at = folio.now();
-  const draft = { kind: 'draft', at, author: actor || { type: 'unknown' }, via, text: clean, to: cleanTo(to), ...(attachments.length ? { attachments: attachments.map(String) } : {}) };
+  const draft = { kind: 'draft', at, author: actor || { type: 'unknown' }, via, ...(parts.subject ? { subject: parts.subject } : {}), text: clean, to: cleanTo(to), ...(attachments.length ? { attachments: attachments.map(String) } : {}) };
   const name = messageName(at, clean, 'draft');
   const stem = name.slice(0, -'.draft.json'.length);
   for (let n = 1; n <= 200; n++) {
@@ -70,14 +95,15 @@ export async function readDraft(folio, path) {
   return { path: p, etag: cur.etag, draft };
 }
 
-/** Every draft, oldest first: [{ path, at, author, text, to, attachments?, updated_at? }]. */
+/** Every draft, oldest first: [{ path, at, author, subject, text, to, attachments?, updated_at? }]. */
 export async function listDrafts(folio) {
   const paths = (await folio.fs.list(DRAFTS_DIR)).filter(isDraftPath);
   const out = [];
   for (const path of paths) {
     try {
       const { draft } = await readDraft(folio, path);
-      out.push({ path, at: draft.at, author: draft.author, text: draft.text, to: draft.to, ...(draft.attachments ? { attachments: draft.attachments } : {}), ...(draft.updated_at ? { updated_at: draft.updated_at, updated_by: draft.updated_by } : {}) });
+      const parts = splitSubject(draft.text, draft.subject);
+      out.push({ path, at: draft.at, author: draft.author, subject: parts.subject, text: parts.text, to: draft.to, ...(draft.attachments ? { attachments: draft.attachments } : {}), ...(draft.updated_at ? { updated_at: draft.updated_at, updated_by: draft.updated_by } : {}) });
     } catch {
       /* skip unreadable drafts */
     }
@@ -85,11 +111,18 @@ export async function listDrafts(folio) {
   return out.sort((a, b) => String(a.at).localeCompare(String(b.at)));
 }
 
-/** Change a draft's text or recipients. Returns { path, draft }. */
-export async function editDraft(folio, path, { text, to, actor }) {
+/** Change a draft's subject, text or recipients. Returns { path, draft }. */
+export async function editDraft(folio, path, { subject, text, to, actor }) {
   const cur = await readDraft(folio, path);
   const next = { ...cur.draft };
-  if (text !== undefined) next.text = checkText(text).text;
+  if (text !== undefined || subject !== undefined) {
+    const parts = splitSubject(text !== undefined ? text : cur.draft.text, subject);
+    // New text without a subject line keeps the subject it had; an explicit '' clears it.
+    const subj = parts.subject || (subject === undefined ? cur.draft.subject || '' : '');
+    next.text = checkText(parts.text).text;
+    if (subj) next.subject = subj;
+    else delete next.subject;
+  }
   if (to !== undefined) next.to = cleanTo(to);
   next.updated_at = folio.now();
   next.updated_by = actor || { type: 'unknown' };

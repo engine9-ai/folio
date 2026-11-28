@@ -22,7 +22,7 @@ export {
   taskStateLabel,
   taskTarget,
 } from './tasks.js';
-export { DRAFTS_DIR, isDraftPath } from './drafts.js';
+export { DRAFTS_DIR, MAX_SUBJECT, isDraftPath, splitSubject } from './drafts.js';
 export { TRASH_DIR, isTrashPath, trashRefusal } from './trash.js';
 export { AGENTS_FILE, CONTEXT_SLOTS, FOLDER_FILE, FOLDER_FORMAT, changeContacts, changeFolderContext, mergeContext, normalizeConnection, normalizeContact, normalizeContacts, normalizeFolderContext, resolveAccount, setAccountIn } from './context.js';
 export { MAX_FLOWS, normalizeFlow, removeFlowFrom, sameFlow, upsertFlowIn, validateFlows } from './flows.js';

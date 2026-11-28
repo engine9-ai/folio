@@ -12,7 +12,7 @@ import { SubFs, normalizePath } from './fs.js';
 import { TEXT_FORMATS, textFormatOf } from './text-format.js';
 import { parseJsonText, planImport } from './import.js';
 import { COMMS_DIR, clientThread, isEmailPath, isEmailRecordPath, postMessage, readComms, setEmailSummary, setHiddenFromClient } from './comms.js';
-import { discardDraft, editDraft, listDrafts, readDraft, writeDraft } from './drafts.js';
+import { cleanSubject, discardDraft, editDraft, listDrafts, readDraft, splitSubject, writeDraft } from './drafts.js';
 import { emptyTrash, listTrash, moveToTrash, restoreFromTrash } from './trash.js';
 import { TASKS_DIR, TASK_FILE, TASK_OUTPUT_FILE, applyTaskUpdate, createTaskRecord, environmentLabel, isTaskId, isTerminalState, taskDirName, taskOutputText, taskStateLabel, taskSummary, taskTarget } from './tasks.js';
 import { CHECKLIST_FILE, checklistCounts, editChecklistText, findItem, parseChecklist } from './checklist.js';
@@ -421,9 +421,9 @@ export class Folio {
    * the client: "client" (or true) for every client CC, or a list of CC keys or addresses, each a client CC on
    * this folio. The message records exactly who it went to.
    */
-  async post(kind, text, { attachments = [], actor = defaultActor, via = 'folio-lib', at, to = null, drafted = null } = {}) {
+  async post(kind, text, { subject = null, attachments = [], actor = defaultActor, via = 'folio-lib', at, to = null, drafted = null } = {}) {
     const keys = to === null || to === undefined || to === false ? null : await this.clientRecipients(to);
-    return postMessage(this, { kind, text, attachments, actor, via, at, to: keys, drafted });
+    return postMessage(this, { kind, subject, text, attachments, actor, via, at, to: keys, drafted });
   }
 
   // ---- the Trash (trash.js, SPEC 3.5) -----------------------------------------
@@ -462,12 +462,12 @@ export class Folio {
    * Draft a message to the client, for a person to approve and send (sendDraft). `to`: "client" (every client CC
    * when it is sent) or CC keys or addresses. Nothing is sent. Returns { path, draft }.
    */
-  draftClientMessage(text, { to = 'client', attachments = [], actor = defaultActor, via = 'folio-lib' } = {}) {
-    return writeDraft(this, { text, to, attachments, actor, via });
+  draftClientMessage(text, { subject, to = 'client', attachments = [], actor = defaultActor, via = 'folio-lib' } = {}) {
+    return writeDraft(this, { subject, text, to, attachments, actor, via });
   }
 
-  editDraft(path, { text, to, actor = defaultActor } = {}) {
-    return editDraft(this, path, { text, to, actor });
+  editDraft(path, { subject, text, to, actor = defaultActor } = {}) {
+    return editDraft(this, path, { subject, text, to, actor });
   }
 
   discardDraft(path) {
@@ -475,15 +475,17 @@ export class Folio {
   }
 
   /**
-   * Send a draft to the client: posted to comms/ as a message to the client CCs it names (or `to`, or with `text`,
-   * if the sender changed them), crediting the sender and recording who drafted it. The draft is removed.
+   * Send a draft to the client: posted to comms/ as a message to the client CCs it names (or `to`, or with `subject`
+   * and `text`, if the sender changed them), crediting the sender and recording who drafted it. The draft is removed.
    * Returns post()'s { path, message } with `draft` (the path it came from).
    */
-  async sendDraft(path, { text, to, actor = defaultActor, via = 'folio-lib' } = {}) {
+  async sendDraft(path, { subject, text, to, actor = defaultActor, via = 'folio-lib' } = {}) {
     const cur = await readDraft(this, path);
     const d = cur.draft;
-    const body = text !== undefined && String(text).trim() ? String(text) : d.text;
-    const r = await this.post('comment', body, { attachments: d.attachments || [], actor, via, to: to ?? d.to ?? 'client', drafted: { by: d.author || null, at: d.at } });
+    const saved = splitSubject(d.text, d.subject);
+    const given = text !== undefined && String(text).trim() ? splitSubject(String(text), subject) : { subject: subject !== undefined ? cleanSubject(subject) : '', text: saved.text };
+    const subj = given.subject || (subject === undefined ? saved.subject : '');
+    const r = await this.post('comment', given.text, { subject: subj, attachments: d.attachments || [], actor, via, to: to ?? d.to ?? 'client', drafted: { by: d.author || null, at: d.at } });
     await this.fs.remove(cur.path).catch(() => {});
     return { ...r, draft: cur.path };
   }

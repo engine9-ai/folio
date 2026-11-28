@@ -154,7 +154,8 @@ to them. Never the team's notes, agents' reports, other files, the checklist, ta
   and sends them from the folio's page ("Draft awaiting approval"), or tells the agent to send one with
   `folio_send_client`, a separate tool teams never allowlist. When the client's folder names client approvers,
   only they send.
-- Write messages to clients as you would an email from the team: they are signed by the team, not by you.
+- Write messages to clients as you would an email from the team: they are signed by the team, not by you. Give
+  the subject line in `subject`, not as a "Subject:" line in the text.
 
 ### Problems with your own tools stay out of the client's folder
 

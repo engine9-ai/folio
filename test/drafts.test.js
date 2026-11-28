@@ -82,3 +82,37 @@ test('an email from the team to the client, copied to the folio, counts as a rep
   const seen = (await folio.clientComms({ team })).find((m) => m.direction === 'out');
   assert.equal(seen.from, 'Chris Lundberg');
 });
+
+test('a client draft is an email: its subject is a line of its own, lifted from a "Subject:" first line', async () => {
+  const folio = await make();
+  const d = await folio.draftClientMessage('Subject: SFTP: login works, listing does not\n\nHi Tim,\n\nThe bot can log in.', { actor: agent });
+  assert.equal(d.draft.subject, 'SFTP: login works, listing does not');
+  assert.equal(d.draft.text, 'Hi Tim,\n\nThe bot can log in.');
+  // Text without a subject line keeps the subject; an explicit subject replaces it.
+  await folio.editDraft(d.path, { text: 'Hi Tim,\n\nThe bot can log in, but not list.', actor: staff });
+  assert.equal((await folio.drafts())[0].subject, 'SFTP: login works, listing does not');
+  await folio.editDraft(d.path, { subject: '  SFTP\n listing  ', actor: staff });
+  const [listed] = await folio.drafts();
+  assert.equal(listed.subject, 'SFTP listing');
+  assert.equal(listed.text, 'Hi Tim,\n\nThe bot can log in, but not list.');
+  const sent = await folio.sendDraft(d.path, { actor: staff });
+  assert.equal(sent.message.subject, 'SFTP listing');
+  assert.equal(sent.message.text, 'Hi Tim,\n\nThe bot can log in, but not list.');
+  const item = (await folio.comms({ team })).find((m) => m.path === sent.path);
+  assert.equal(item.subject, 'SFTP listing');
+  await assert.rejects(folio.draftClientMessage('Hi', { subject: 'x'.repeat(301), actor: agent }), ValidationError);
+});
+
+test('drafts written before subjects show the "Subject:" line as the subject, and send it that way', async () => {
+  const folio = await make();
+  const d = await folio.draftClientMessage('Hello Tim', { actor: agent });
+  // As an older library wrote it: the subject inside the text.
+  const raw = JSON.parse((await folio.fs.read(d.path)).text);
+  await folio.fs.write(d.path, JSON.stringify({ ...raw, text: 'Subject: Old style\n\nHello Tim' }), {});
+  const [listed] = await folio.drafts();
+  assert.equal(listed.subject, 'Old style');
+  assert.equal(listed.text, 'Hello Tim');
+  const sent = await folio.sendDraft(d.path, { text: 'Hello Tim, edited', actor: staff });
+  assert.equal(sent.message.subject, 'Old style');
+  assert.equal(sent.message.text, 'Hello Tim, edited');
+});

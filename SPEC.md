@@ -614,11 +614,13 @@ The common case: a request comes in from a client; someone acknowledges it at on
 A message to the client is approved by a person, as a property of the tools rather than a convention agents
 remember (`drafts.js`):
 
-- **Drafts.** `folio.draftClientMessage(text, { to })` writes `comms/drafts/<date>-<time>-<slug>.draft.json`
-  (`{ kind: "draft", at, author, via, text, to: "client" | [cc keys], attachments? }`). Drafts are seen by the team,
+- **Drafts.** `folio.draftClientMessage(text, { subject, to })` writes `comms/drafts/<date>-<time>-<slug>.draft.json`
+  (`{ kind: "draft", at, author, via, subject?, text, to: "client" | [cc keys], attachments? }`). A client message
+  is an email, so its subject is a field of its own (one line, at most 300 characters), not part of the body; a
+  "Subject: ..." first line in the text is lifted out into it, and drafts written that way before are read so. Drafts are seen by the team,
   shown as "Draft awaiting approval", never by the client, and are not part of the conversation or its timing.
   `drafts()`, `editDraft()` and `discardDraft()` manage them.
-- **Sending.** `folio.sendDraft(path, { text?, to? })` posts the draft as a message to the client CCs it names,
+- **Sending.** `folio.sendDraft(path, { subject?, text?, to? })` posts the draft (with its `subject`) as a message to the client CCs it names,
   credited to the person sending, with `drafted: { by, at }` recording who wrote it, and removes the draft.
 - **Hosts.** folio-server lets agents only draft (`add_comment` refuses `to_client`). A person sends from the
   folio's page, or tells an agent to with `folio_send_client`, a separate MCP tool teams never allowlist (it sends
