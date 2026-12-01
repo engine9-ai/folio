@@ -86,7 +86,7 @@ export function messageName(at, text, kind) {
  * Write a message to comms/. Text is scrubbed of card numbers and credentials (spec 3.7). Returns
  * { path, message, removed? }.
  */
-export async function postMessage(folio, { kind = 'comment', subject = null, text, attachments = [], actor, via = 'folio-lib', at = null, imported = null, ref = null, to = null, task = null, drafted = null, repliedOutside = false }) {
+export async function postMessage(folio, { kind = 'comment', subject = null, text, attachments = [], actor, via = 'folio-lib', at = null, imported = null, ref = null, to = null, task = null, drafted = null, repliedOutside = false, delivery = null }) {
   if (!MESSAGE_KINDS.includes(kind)) throw new ValidationError(`A message is one of ${MESSAGE_KINDS.join(', ')}`);
   if (!text || !String(text).trim()) throw new ValidationError('A message cannot be empty');
   if (to !== null && (!Array.isArray(to) || !to.length || to.some((k) => typeof k !== 'string' || !k))) throw new ValidationError('`to` lists the keys of the client CCs a message goes to');
@@ -106,6 +106,7 @@ export async function postMessage(folio, { kind = 'comment', subject = null, tex
     ...(task ? { task } : {}),
     ...(drafted ? { drafted } : {}),
     ...(repliedOutside ? { replied_outside: true } : {}),
+    ...(delivery && typeof delivery === 'object' ? { delivery } : {}),
   };
   let name = messageName(when, clean, kind);
   if (ref) {
@@ -251,7 +252,7 @@ export async function readComms(folio, { limit = 200, maxChars = 4000, read, cc 
       continue;
     }
     const text = String(m.text || '');
-    items.push({ kind, path, at: m.at || dateFromName(path), author: m.author || { type: 'unknown' }, via: m.via, ...(m.subject ? { subject: String(m.subject) } : {}), text: text.slice(0, maxChars), ...(text.length > maxChars ? { truncated: true } : {}), ...(m.attachments ? { attachments: m.attachments } : {}), ...(Array.isArray(m.to) && m.to.length ? { to: m.to.map(String) } : {}), ...(m.imported ? { imported: m.imported } : {}), ...(m.task ? { task: m.task } : {}), ...(m.drafted ? { drafted: m.drafted } : {}), ...(m.replied_outside ? { replied_outside: true } : {}) });
+    items.push({ kind, path, at: m.at || dateFromName(path), author: m.author || { type: 'unknown' }, via: m.via, ...(m.subject ? { subject: String(m.subject) } : {}), text: text.slice(0, maxChars), ...(text.length > maxChars ? { truncated: true } : {}), ...(m.attachments ? { attachments: m.attachments } : {}), ...(Array.isArray(m.to) && m.to.length ? { to: m.to.map(String) } : {}), ...(m.imported ? { imported: m.imported } : {}), ...(m.task ? { task: m.task } : {}), ...(m.drafted ? { drafted: m.drafted } : {}), ...(m.replied_outside ? { replied_outside: true } : {}), ...(m.delivery ? { delivery: m.delivery } : {}) });
   }
   // Credit messages from the folio's CCs: an email from a CC'd address, a reply from a CC'd Slack channel.
   if (cc.length)

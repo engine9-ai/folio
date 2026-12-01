@@ -5,7 +5,7 @@ import { removeFlowFrom, upsertFlowIn } from './flows.js';
 import { RELATIONSHIP_TYPES, RESERVED_TYPES, RESERVED_TYPE_MESSAGE, isFolioId, normalizeTags, readiness, wouldCycle } from './relations.js';
 import { validateFolio } from './validate.js';
 import { addItem, classify, createUnique, intakeChoices, keepAsSpec, slugify, writeIntakeRecord } from './intake.js';
-import { buildEmail, detachedFiles, parseEmail } from './email.js';
+import { buildEmail, detachedFiles, parseEmail, parseEmailHeaders } from './email.js';
 import { scrubText } from './privacy.js';
 import { ExcludingFs, canHoldFolio, nestedFolioDirs } from './nested.js';
 import { SubFs, normalizePath } from './fs.js';
@@ -421,9 +421,9 @@ export class Folio {
    * the client: "client" (or true) for every client CC, or a list of CC keys or addresses, each a client CC on
    * this folio. The message records exactly who it went to.
    */
-  async post(kind, text, { subject = null, attachments = [], actor = defaultActor, via = 'folio-lib', at, to = null, drafted = null } = {}) {
+  async post(kind, text, { subject = null, attachments = [], actor = defaultActor, via = 'folio-lib', at, to = null, drafted = null, delivery = null } = {}) {
     const keys = to === null || to === undefined || to === false ? null : await this.clientRecipients(to);
-    return postMessage(this, { kind, subject, text, attachments, actor, via, at, to: keys, drafted });
+    return postMessage(this, { kind, subject, text, attachments, actor, via, at, to: keys, drafted, delivery });
   }
 
   // ---- the Trash (trash.js, SPEC 3.5) -----------------------------------------
@@ -477,15 +477,22 @@ export class Folio {
   /**
    * Send a draft to the client: posted to comms/ as a message to the client CCs it names (or `to`, or with `subject`
    * and `text`, if the sender changed them), crediting the sender and recording who drafted it. The draft is removed.
+   * `deliver` (optional): async ({ subject, text, to, attachments }) => delivery, called with the message as it will
+   * be recorded (`to`: the client CC keys) before anything is written. It sends it (an email, say) and returns what
+   * to record about that on the message (`delivery`: ids, recipients, when). If it throws, nothing is recorded and the
+   * draft stays, so a message is never shown as sent when it was not.
    * Returns post()'s { path, message } with `draft` (the path it came from).
    */
-  async sendDraft(path, { subject, text, to, actor = defaultActor, via = 'folio-lib' } = {}) {
+  async sendDraft(path, { subject, text, to, actor = defaultActor, via = 'folio-lib', deliver = null } = {}) {
     const cur = await readDraft(this, path);
     const d = cur.draft;
     const saved = splitSubject(d.text, d.subject);
     const given = text !== undefined && String(text).trim() ? splitSubject(String(text), subject) : { subject: subject !== undefined ? cleanSubject(subject) : '', text: saved.text };
     const subj = given.subject || (subject === undefined ? saved.subject : '');
-    const r = await this.post('comment', given.text, { subject: subj, attachments: d.attachments || [], actor, via, to: to ?? d.to ?? 'client', drafted: { by: d.author || null, at: d.at } });
+    const keys = await this.clientRecipients(to ?? d.to ?? 'client');
+    if (!given.text || !String(given.text).trim()) throw new ValidationError('A message cannot be empty');
+    const delivery = typeof deliver === 'function' ? await deliver({ subject: subj || null, text: given.text, to: keys, attachments: d.attachments || [] }) : null;
+    const r = await this.post('comment', given.text, { subject: subj, attachments: d.attachments || [], actor, via, to: keys, drafted: { by: d.author || null, at: d.at }, delivery });
     await this.fs.remove(cur.path).catch(() => {});
     return { ...r, draft: cur.path };
   }
@@ -507,6 +514,34 @@ export class Folio {
       when = new Date(t).toISOString();
     }
     return postMessage(this, { kind: 'update', text, actor, via, at: when, repliedOutside: true });
+  }
+
+  /**
+   * What a new email to the client should reply to, so it lands in the client's existing thread: the newest
+   * Message-ID on the client thread (an email from or to the client, or a message Folio emailed), with its
+   * References and subject. { message_id, references, subject } or null when the thread has no email yet.
+   */
+  async replyContext({ cc, team = null } = {}) {
+    const items = await this.comms({ limit: 0, maxChars: 0, cc, team });
+    for (const it of items.slice().reverse()) {
+      if (it.thread !== 'client' || it.hidden_from_client) continue;
+      if (it.kind !== 'email') {
+        if (it.delivery?.message_id) return { message_id: it.delivery.message_id, references: [...(it.delivery.references || []), it.delivery.message_id].slice(-20), subject: it.subject || it.delivery.subject || null };
+        continue;
+      }
+      const cur = await this.fs.read(it.path).catch(() => null);
+      let head = null;
+      try {
+        const m = cur ? JSON.parse(cur.text) : null;
+        head = m?.headers || null;
+      } catch {
+        head = cur ? parseEmailHeaders(cur.text.slice(0, 65536)) : null;
+      }
+      if (!head?.message_id) continue;
+      const refs = String(head.references || '').match(/<[^>]+>/g) || [];
+      return { message_id: head.message_id.trim(), references: [...refs, head.message_id.trim()].slice(-20), subject: head.subject || it.subject || null };
+    }
+    return null;
   }
 
   /** The keys of the client CCs `to` names: "client" or true for all of them, else keys or addresses. */

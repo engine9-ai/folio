@@ -622,6 +622,11 @@ remember (`drafts.js`):
   `drafts()`, `editDraft()` and `discardDraft()` manage them.
 - **Sending.** `folio.sendDraft(path, { subject?, text?, to? })` posts the draft (with its `subject`) as a message to the client CCs it names,
   credited to the person sending, with `drafted: { by, at }` recording who wrote it, and removes the draft.
+- **Delivering.** `sendDraft(path, { deliver })`: a host that emails (or otherwise delivers) client messages passes
+  `deliver({ subject, text, to, attachments })`, called before anything is written. What it returns is kept on the
+  message as `delivery` (e.g. `{ channel: "email", state: "sent", message_id, to, cc, sent_at }`); if it throws,
+  nothing is recorded and the draft stays, so a message is never shown as sent when it was not.
+  `folio.replyContext()` gives the client thread's newest Message-ID, References and subject, for threading.
 - **Hosts.** folio-server lets agents only draft (`add_comment` refuses `to_client`). A person sends from the
   folio's page, or tells an agent to with `folio_send_client`, a separate MCP tool teams never allowlist (it sends
   only drafts, so the team has seen the message first). When the client's folder names `client_approvers` (3.1.3),

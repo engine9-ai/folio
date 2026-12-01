@@ -116,3 +116,38 @@ test('drafts written before subjects show the "Subject:" line as the subject, an
   assert.equal(sent.message.subject, 'Old style');
   assert.equal(sent.message.text, 'Hello Tim, edited');
 });
+
+test('sending a draft with deliver: delivered before it is recorded, and a failed delivery keeps the draft', async () => {
+  const folio = await make();
+  await folio.addEmail({ from: 'Tim Thornburg <tim@acme.org>', to: 'chris@engine9.ai', subject: 'Missing gifts', message_id: '<tim-1@acme.org>', references: '<older@acme.org>', text: 'Where are the gifts?' }, { actor: staff });
+  const ctx = await folio.replyContext({});
+  assert.equal(ctx.message_id, '<tim-1@acme.org>');
+  assert.deepEqual(ctx.references, ['<older@acme.org>', '<tim-1@acme.org>']);
+  assert.equal(ctx.subject, 'Missing gifts');
+
+  const d = await folio.draftClientMessage('Hi Tim, found them.', { subject: 'Re: Missing gifts', actor: agent });
+  await assert.rejects(
+    folio.sendDraft(d.path, { actor: staff, deliver: async () => { throw new Error('Gmail said no'); } }),
+    /Gmail said no/
+  );
+  assert.equal((await folio.drafts()).length, 1, 'the draft stays when delivery fails');
+  assert.equal((await folio.comms({ team })).filter((m) => m.kind === 'comment').length, 0, 'nothing is recorded as sent');
+
+  let seen = null;
+  const sent = await folio.sendDraft(d.path, { actor: staff, deliver: async (m) => { seen = m; return { channel: 'email', state: 'sent', message_id: '<fm.x.1@engine9.ai>', references: ctx.references }; } });
+  assert.deepEqual(seen.to, ['email:tim@acme.org']);
+  assert.equal(seen.subject, 'Re: Missing gifts');
+  assert.equal(seen.text, 'Hi Tim, found them.');
+  assert.equal(sent.message.delivery.message_id, '<fm.x.1@engine9.ai>');
+  assert.deepEqual(await folio.drafts(), []);
+  const item = (await folio.comms({ team })).find((m) => m.path === sent.path);
+  assert.equal(item.delivery.state, 'sent');
+  // The next email to the client replies to the one Folio sent.
+  assert.equal((await folio.replyContext({})).message_id, '<fm.x.1@engine9.ai>');
+});
+
+test('replyContext is null when the client thread has no email', async () => {
+  const folio = await make();
+  await folio.receive({ channel: 'email', address: 'tim@acme.org' }, 'Where are we?');
+  assert.equal(await folio.replyContext({}), null);
+});
