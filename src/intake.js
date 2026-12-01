@@ -711,7 +711,7 @@ async function fileEmail(folio, item, c, { actor, via, record, day }) {
   await record({ kind: 'email', path, original: original.path, original_name: item.name, email: headers, ...(attachments.length ? { attachments: attachments.map((a) => a.path) } : {}), ...(Object.keys(removed).length || original.copy === 'text' || original.not_read ? { privacy: { removed, ...(original.held ? { held: original.held } : {}), ...(original.not_read ? { scanned: false } : {}) } } : {}) });
   if (folio.onMessage) {
     // Tell the host (it may pass the email on to the folio's CCs, or summarise it): the text as filed, never a held original.
-    await folio.onMessage({ path, kind: 'email', at, author: { type: 'email', id: sender, ...(actor?.id ? { forwarded_by: actor.id } : {}) }, via, subject: head.subject || null, from: head.from || null, to: head.to || null, text: full.slice(0, 20000), original: original.path, summarised: Boolean(summary) });
+    await folio.onMessage({ path, kind: 'email', at, author: { type: 'email', id: sender, ...(actor?.id ? { forwarded_by: actor.id } : {}) }, via, subject: head.subject || null, from: head.from || null, to: head.to || null, message_id: head.message_id || null, text: full.slice(0, 20000), original: original.path, summarised: Boolean(summary) });
   }
   const files = attachments.filter((a) => !a.data).length;
   const data = attachments.filter((a) => a.data).length;
