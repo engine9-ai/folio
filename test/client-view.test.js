@@ -81,6 +81,24 @@ test('an email forwarded in by the team from a client opens the client thread', 
   assert.equal((await f2.comms({ team })).find((m) => m.kind === 'email').thread, 'team');
 });
 
+test('a client email forwarded in by someone on the team CC list is still the client’s (Gmail’s *bold* name too)', async () => {
+  const folio = await make();
+  await folio.addCc({ channel: 'email', address: 'chris@engine9.ai', audience: 'team' }, { actor: staff });
+  const gmail = FORWARD.replace('> From: Tim Thornburg <tim@acme.org>', '> From: *Tim Thornburg* <tim@acme.org>');
+  await folio.add({ text: gmail, as: 'auto' }, { actor: staff });
+  const email = (await folio.comms({ team })).find((m) => m.kind === 'email');
+  assert.equal(email.cc, 'email:chris@engine9.ai');
+  assert.equal(email.thread, 'client');
+  assert.equal(email.forwarded, true);
+  assert.equal(email.forwarded_from, 'Tim Thornburg <tim@acme.org>');
+  // A plain note from that team CC stays with the team.
+  const note = FORWARD.split('\n\n')[0].replace('Fwd: Donation form is slow', 'Status').replace('<fwd-1@', '<note-1@') + '\n\nLooking at it now.';
+  const f2 = await make();
+  await f2.addCc({ channel: 'email', address: 'chris@engine9.ai', audience: 'team' }, { actor: staff });
+  await f2.add({ text: note, as: 'auto' }, { actor: staff });
+  assert.equal((await f2.comms({ team })).find((m) => m.kind === 'email').thread, 'team');
+});
+
 test('clientComms shows a client only the client thread, and nothing kept from them', async () => {
   const folio = await make();
   const asked = await folio.receive({ channel: 'email', address: 'tim@acme.org' }, 'Any news?');

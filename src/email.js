@@ -283,7 +283,8 @@ export function forwardedHeaders(body) {
       if (m) {
         last = m[1].toLowerCase() === 'sent' ? 'date' : m[1].toLowerCase();
         seen++;
-        found[last] = [found[last], m[2]].filter(Boolean).join(', ');
+        // Gmail's plain text marks the sender's name bold: "From: *Pat Lee* <pat@x.com>".
+        found[last] = [found[last], m[2].replace(/\*([^*\n]+)\*/g, '$1')].filter(Boolean).join(', ');
       } else if (last && /^\s+\S/.test(line)) found[last] += ` ${line.trim()}`;
       else break;
     }

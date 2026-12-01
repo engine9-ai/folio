@@ -282,7 +282,8 @@ function threadOf(it, cc, team) {
   if (it.kind === 'summary') return { thread: 'team' };
   if (it.replied_outside) return { thread: 'team', counts_as_reply: true };
   const hit = it.cc ? cc.find((c) => ccKey(c) === it.cc) : null;
-  if (hit) return ccAudience(hit) === 'team' ? { thread: 'team' } : { thread: 'client', direction: 'in' };
+  // An email from a team CC still goes through the email rules below: it may forward the client's message in.
+  if (hit && !(it.kind === 'email' && ccAudience(hit) === 'team')) return ccAudience(hit) === 'team' ? { thread: 'team' } : { thread: 'client', direction: 'in' };
   if (it.kind === 'email') {
     const from = authorChannel({ type: 'email', id: it.from });
     const ours = (who) => Boolean(who && (team?.(who.channel, who.address) || cc.some((c) => ccAudience(c) === 'team' && c.channel === who.channel && String(c.address).toLowerCase() === who.address)));
