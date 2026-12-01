@@ -3,6 +3,8 @@
 
 > **Status.** This is the working specification as finalised in the 2 November 2026 product conversation. It supersedes the earlier draft. It remains a living document: where a decision here conflicts with an earlier idea, this document wins. Scope for the first release is in [section 19](#19-version-1-scope-and-deferred-work).
 >
+> **Changes on 1 December 2026 (client answers in sub-folios):** a sub-folio that asks the client something owns that exchange (5.7.4). A draft sent from someone's own mail is marked sent (`markDraftSent`), not left awaiting approval beside a note (5.7.3). Sending a question can set the folio waiting on the client (`waiting_on: "client"`, status Waiting), and the client's answer clears it and reopens the folio, even from Done. A reply that names no folio address finds its folio by its thread or a `[fol-…]` subject tag (8.1.3).
+>
 > **Changes on 24 November 2026 (email):** an email in `comms/` is a short **record** (`*.email.json`: headers, what the sender wrote without quoted history and signatures, a summary, its attachments), and **the email itself is in `sources/email/`**, with each attachment kept once as a file in `attachments/<email>/` and replaced inside the email by a pointer to it (8.1). The conversation stays small enough to read whole however long a thread or large an attachment. A summary says who wrote it: the person or agent who filed the email, or the host's model (8.1.1). An email can be filed from its fields (`folio.addEmail`) by tools that read mail through an API rather than as messages (8.1.2). Emails filed earlier, as an `.eml` in `comms/`, are still read.
 >
 > **Decision on 14 November 2026 (language):** Folio says "client" for who the work is for, both the organisation (a top-level folder and its sub-folders) and its people; "account" is not a Folio concept and no `account_id` is stored (2.3).
@@ -627,10 +629,37 @@ remember (`drafts.js`):
   message as `delivery` (e.g. `{ channel: "email", state: "sent", message_id, to, cc, sent_at }`); if it throws,
   nothing is recorded and the draft stays, so a message is never shown as sent when it was not.
   `folio.replyContext()` gives the client thread's newest Message-ID, References and subject, for threading.
+- **Sent outside Folio.** A draft someone sent another way (pasted into their own mail, a chat) is not left
+  "awaiting approval" with a separate note beside it: `folio.markDraftSent(path, { at?, how?, note?, subject?,
+  text?, to? })` records it as the message the client was sent, at the time it was sent (`at`, never in the
+  future), with `drafted` as for sendDraft and `delivery: { channel: "outside", state: "sent_outside", sent_at,
+  recorded_at, how?, note? }`, and removes the draft. Nothing is delivered. It is on the client thread (direction
+  `out`), so the timing reads right and a client view shows it, because the client did receive it. Hosts do not
+  pass a message with a `delivery` on to client CCs again.
+- **Waiting for the answer.** `sendDraft` and `markDraftSent` take `awaitReply`: the message asks the client
+  something, so the folio now waits on them (5.7.4).
 - **Hosts.** folio-server lets agents only draft (`add_comment` refuses `to_client`). A person sends from the
   folio's page, or tells an agent to with `folio_send_client`, a separate MCP tool teams never allowlist (it sends
   only drafts, so the team has seen the message first). When the client's folder names `client_approvers` (3.1.3),
   only they may send, from the composer or a draft.
+
+#### 5.7.4 Waiting on the client, and sub-folios that each ask the client something
+
+Most work is one folio that needs solving and several sub-folios, each of which needs something from the client
+(credentials, a field mapping, a sign-off). Each such sub-folio **owns its own exchange with the client**: the
+question is sent from it, the answer comes back to it (8.1.3), and its status says whose move it is.
+
+- **Waiting on the client.** `folio.awaitClient()` sets `waiting_on: "client"` and, unless the folio is done,
+  status `waiting`. Sending a client message with `awaitReply` (5.7.3) does it. Readiness reads "Waiting on client."
+- **Needs us.** `folio.clientAnswered()`: when the folio was waiting on the client, `waiting_on` is cleared and the
+  status goes back to `active`, **even from Done**: a folio closed before the client answered was closed early, and
+  the answer needs someone. A folio not waiting on the client is left alone. Hosts call it when the client thread's
+  timing turns to `waiting: "us"` (a client message after the last thing sent to them), whichever way it came in.
+- **Done while waiting.** A host asks before closing a folio that is still waiting on the client ("Close without
+  their answer?"). Closing keeps `waiting_on`, so a late answer still reopens it.
+- **The parent.** The folio that needs solving does not carry its sub-folios' conversations. Hosts may show, on it,
+  which sub-folios wait on the client and which need the team, from each one's `waiting_on`, status and client
+  thread timing (not built yet).
 
 #### 5.7.2 What a client may see
 
@@ -832,7 +861,7 @@ Sources provide the original context for work. The product should preserve origi
 
 ### 8.1 Email
 
-> **In version 1:** an email reaches a folio in three ways, all filed by the same rule (8.6): **forwarding** it to the folio's intake address (`<folio-id>@<intake domain>`; every folio, including one inside another, has its own), **dragging** it from a desktop mail client (Apple Mail, Outlook, Thunderbird give the browser an `.eml` or `.msg` file), or adding an `.eml` file by hand. The hosting service accepts a forwarded email only from a sender who may write to that folio. Not yet: thread matching for replies, and splitting a forwarded wrapper from the original it carries.
+> **In version 1:** an email reaches a folio in three ways, all filed by the same rule (8.6): **forwarding** it to the folio's intake address (`<folio-id>@<intake domain>`; every folio, including one inside another, has its own), **dragging** it from a desktop mail client (Apple Mail, Outlook, Thunderbird give the browser an `.eml` or `.msg` file), or adding an `.eml` file by hand. The hosting service accepts a forwarded email only from a sender who may write to that folio. A reply that names no folio address is matched to its thread (8.1.3). Not yet: splitting a forwarded wrapper from the original it carries.
 >
 > **Each email is filed as three things**, so the conversation stays small and the evidence stays whole:
 >
@@ -881,6 +910,23 @@ A summary describes what other people wrote: it is never evidence on its own (3.
 Mail tools that are not mail clients (a provider's API, an MCP server, a helpdesk export) usually give an email's **fields**, not the message. `folio.addEmail({ from, to, cc, date, subject, message_id, in_reply_to, references, text, html?, attachments?: [{ name, type, data }], summary? })` writes an RFC 5322 message from them and files it exactly like a forwarded one. Nothing in Folio is specific to one mail provider. When a tool can give the message itself (raw RFC 822, "show original", "download message"), those bytes are better: they keep every header and part. Either way, one email is one message; a thread is filed as its messages, or, when it only needs to be on record, as its latest message (which usually quotes the rest) with a summary of the thread.
 
 Replies and follow-ups should be associated with their existing thread when possible. If an incoming message cannot confidently be assigned to a folio, a human should route it rather than silently filing it under a guessed account. Duplicate delivery should not produce duplicate evidence.
+
+#### 8.1.3 Replies find their folio
+
+A client's answer belongs in the folio that asked (5.7.4), usually a sub-folio. An email addressed to a folio's
+intake address goes there. One that names none (the client pressed Reply, not Reply All, so it went only to the
+mailbox; someone forwarded it to the bare mailbox) is matched, in this order:
+
+1. **Its thread.** Each Message-ID in its `In-Reply-To` and then its `References` (newest first) is looked up among
+   the emails each folio sent (`delivery.message_id`, and the Message-ID Folio made, `<fm.<folio-id>.…@…>`, which
+   names the folio itself) and the emails filed in each folio (`headers.message_id`). The first that is known picks
+   the folio. Hosts keep that lookup (folio-server: `folio_message_ids` in D1); it can be rebuilt from the folios.
+2. **A folio id in the subject**, written `[fol-xxxxxx]` (a host may add one to the subjects it sends; folio-server
+   does when `CLIENT_SUBJECT_TAG` is set). A bare id in the text is not enough.
+
+A reply matched this way is filed exactly as if it had been sent to that folio's address: the sender still needs
+write access or to be CC'd on that folio, or it is held for a person to route. Nothing matched: held, as before.
+An email that does name a folio address goes where it is addressed, even when its thread belongs to another folio.
 
 The application may show an email in a readable form and suggest folios to create, but any summary, classification, or proposed folio remains distinct from the original message. Folio is an evidence and coordination record, not necessarily an outbound email client.
 

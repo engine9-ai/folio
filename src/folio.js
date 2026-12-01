@@ -2,7 +2,7 @@ import { ConflictError, NotFoundError, ValidationError } from './errors.js';
 import { FOLIO_STATUS_PATTERN, createManifest, newFolioId, validateManifest } from './manifest.js';
 import { addRepositoryTo, describeRepository, removeRepositoryFrom, repositoryKey } from './repositories.js';
 import { removeFlowFrom, upsertFlowIn } from './flows.js';
-import { RELATIONSHIP_TYPES, RESERVED_TYPES, RESERVED_TYPE_MESSAGE, isFolioId, normalizeTags, readiness, wouldCycle } from './relations.js';
+import { DONE_STATUSES, RELATIONSHIP_TYPES, RESERVED_TYPES, RESERVED_TYPE_MESSAGE, isFolioId, normalizeTags, readiness, wouldCycle } from './relations.js';
 import { validateFolio } from './validate.js';
 import { addItem, classify, createUnique, intakeChoices, keepAsSpec, slugify, writeIntakeRecord } from './intake.js';
 import { buildEmail, detachedFiles, parseEmail, parseEmailHeaders } from './email.js';
@@ -483,7 +483,7 @@ export class Folio {
    * draft stays, so a message is never shown as sent when it was not.
    * Returns post()'s { path, message } with `draft` (the path it came from).
    */
-  async sendDraft(path, { subject, text, to, actor = defaultActor, via = 'folio-lib', deliver = null } = {}) {
+  async sendDraft(path, { subject, text, to, actor = defaultActor, via = 'folio-lib', deliver = null, awaitReply = false } = {}) {
     const cur = await readDraft(this, path);
     const d = cur.draft;
     const saved = splitSubject(d.text, d.subject);
@@ -494,7 +494,61 @@ export class Folio {
     const delivery = typeof deliver === 'function' ? await deliver({ subject: subj || null, text: given.text, to: keys, attachments: d.attachments || [] }) : null;
     const r = await this.post('comment', given.text, { subject: subj, attachments: d.attachments || [], actor, via, to: keys, drafted: { by: d.author || null, at: d.at }, delivery });
     await this.fs.remove(cur.path).catch(() => {});
-    return { ...r, draft: cur.path };
+    const waiting = awaitReply ? await this.awaitClient({ actor, via }) : null;
+    return { ...r, draft: cur.path, ...(waiting ? { waiting_on: 'client' } : {}) };
+  }
+
+  /**
+   * A draft that was sent some other way (from someone's own mail, pasted into a chat): it is recorded as the
+   * message the client was sent, so the draft no longer waits for approval and the client's side of the thread
+   * reads right. Nothing is delivered. `at`: when it was sent (default now; not in the future); `how`: how it was
+   * sent ("email from marisa@...", "Slack"); `note`: anything else the team should know. `subject`, `text` and `to`
+   * as in sendDraft, for what was actually sent. `awaitReply`: the folio now waits on the client (awaitClient).
+   * Returns post()'s { path, message } with `draft`.
+   */
+  async markDraftSent(path, { at = null, how = null, note = null, subject, text, to, actor = defaultActor, via = 'folio-lib', awaitReply = false } = {}) {
+    const cur = await readDraft(this, path);
+    const d = cur.draft;
+    const saved = splitSubject(d.text, d.subject);
+    const given = text !== undefined && String(text).trim() ? splitSubject(String(text), subject) : { subject: subject !== undefined ? cleanSubject(subject) : '', text: saved.text };
+    const subj = given.subject || (subject === undefined ? saved.subject : '');
+    const keys = await this.clientRecipients(to ?? d.to ?? 'client');
+    let when = this.now();
+    if (at) {
+      const t = Date.parse(at);
+      if (Number.isNaN(t)) throw new ValidationError('`at` is not a date');
+      if (t > Date.parse(this.now()) + 60_000) throw new ValidationError('`at` cannot be in the future');
+      when = new Date(t).toISOString();
+    }
+    const clip = (s, n) => (s === null || s === undefined || !String(s).trim() ? null : scrubText(String(s).replace(/\s+/g, ' ').trim()).text.slice(0, n));
+    const delivery = { channel: 'outside', state: 'sent_outside', sent_at: when, recorded_at: this.now(), ...(clip(how, 200) ? { how: clip(how, 200) } : {}), ...(clip(note, 2000) ? { note: clip(note, 2000) } : {}) };
+    const r = await this.post('comment', given.text, { subject: subj, attachments: d.attachments || [], actor, via, at: when, to: keys, drafted: { by: d.author || null, at: d.at }, delivery });
+    await this.fs.remove(cur.path).catch(() => {});
+    const waiting = awaitReply ? await this.awaitClient({ actor, via }) : null;
+    return { ...r, draft: cur.path, ...(waiting ? { waiting_on: 'client' } : {}) };
+  }
+
+  /**
+   * The folio now waits on the client (SPEC 5.7.4): `waiting_on: "client"`, and status Waiting unless it is done.
+   * Called when a message that asks the client something is sent. Returns the manifest, or null when nothing changed.
+   */
+  async awaitClient({ actor = defaultActor, via = 'folio-lib' } = {}) {
+    const { manifest } = await this.manifest();
+    const done = DONE_STATUSES.includes(manifest.status);
+    const patch = { waiting_on: 'client', ...(done ? {} : { status: 'waiting' }) };
+    if (manifest.waiting_on === 'client' && (done || manifest.status === 'waiting')) return null;
+    return this.updateManifest(patch, { actor, via });
+  }
+
+  /**
+   * The client answered (SPEC 5.7.4): when the folio was waiting on them, it needs the team again: `waiting_on` is
+   * cleared and the status goes back to In Progress, even from Done (it was closed before they answered). A folio
+   * that was not waiting on the client is left alone. Returns the manifest, or null when nothing changed.
+   */
+  async clientAnswered({ actor = { type: 'system', id: 'folio' }, via = 'folio-lib' } = {}) {
+    const { manifest } = await this.manifest();
+    if (manifest.waiting_on !== 'client') return null;
+    return this.updateManifest({ waiting_on: undefined, status: 'active' }, { actor, via });
   }
 
   /**

@@ -151,3 +151,51 @@ test('replyContext is null when the client thread has no email', async () => {
   await folio.receive({ channel: 'email', address: 'tim@acme.org' }, 'Where are we?');
   assert.equal(await folio.replyContext({}), null);
 });
+
+test('a draft sent from someone’s own mail is marked sent: no longer awaiting approval, on the client thread', async () => {
+  const folio = await make();
+  await folio.receive({ channel: 'email', address: 'tim@acme.org' }, 'The SFTP login works but listing fails.', { at: '2026-11-12T13:00:00Z' });
+  const d = await folio.draftClientMessage('Subject: SFTP access\n\nHi Tim, can you check the root permissions?', { actor: agent });
+  await assert.rejects(folio.markDraftSent(d.path, { actor: staff, at: '2030-01-01' }), ValidationError);
+  const r = await folio.markDraftSent(d.path, { actor: staff, at: '2026-11-12T14:00:00Z', how: 'Email from marisa@engine9.ai', awaitReply: true });
+  assert.deepEqual(await folio.drafts(), []);
+  assert.equal(r.message.subject, 'SFTP access');
+  assert.equal(r.message.at, '2026-11-12T14:00:00.000Z');
+  assert.deepEqual(r.message.to, ['email:tim@acme.org']);
+  assert.equal(r.message.delivery.channel, 'outside');
+  assert.equal(r.message.delivery.how, 'Email from marisa@engine9.ai');
+  assert.equal(r.message.drafted.by.id, 'agent:cursor');
+  assert.equal(r.waiting_on, 'client');
+  const item = (await folio.comms({ team })).find((m) => m.path === r.path);
+  assert.equal(item.thread, 'client');
+  assert.equal(item.direction, 'out');
+  assert.equal((await folio.clientThread({ team })).waiting, 'client');
+  const { manifest } = await folio.manifest();
+  assert.equal(manifest.waiting_on, 'client');
+  assert.equal(manifest.status, 'waiting');
+});
+
+test('waiting on the client: set when a question is sent, cleared (and reopened) when they answer', async () => {
+  const folio = await make();
+  await folio.setStatus('active');
+  const d = await folio.draftClientMessage('Can you send the October file?', { actor: agent });
+  const sent = await folio.sendDraft(d.path, { actor: staff, awaitReply: true });
+  assert.equal(sent.waiting_on, 'client');
+  let { manifest } = await folio.manifest();
+  assert.equal(manifest.status, 'waiting');
+  assert.equal(manifest.waiting_on, 'client');
+  // Closed before they answered: stays Done, still waiting on them.
+  await folio.setStatus('completed');
+  assert.equal(await folio.awaitClient({ actor: staff }), null);
+  // Their answer needs us again, even though it was closed.
+  const m = await folio.clientAnswered();
+  assert.equal(m.status, 'active');
+  assert.equal(m.waiting_on, undefined);
+  assert.equal(await folio.clientAnswered(), null);
+  // A message sent without waiting leaves the status alone.
+  const d2 = await folio.draftClientMessage('Fixed, thanks!', { actor: agent });
+  const s2 = await folio.sendDraft(d2.path, { actor: staff });
+  assert.equal(s2.waiting_on, undefined);
+  ({ manifest } = await folio.manifest());
+  assert.equal(manifest.status, 'active');
+});

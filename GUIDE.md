@@ -154,8 +154,24 @@ to them. Never the team's notes, agents' reports, other files, the checklist, ta
   and sends them from the folio's page ("Draft awaiting approval"), or tells the agent to send one with
   `folio_send_client`, a separate tool teams never allowlist. When the client's folder names client approvers,
   only they send.
+- **Sent a draft from your own mail?** Mark the draft **Sent outside Folio** (when, and how) instead of writing a
+  note beside it. The draft stops waiting for approval and becomes the message the client was sent.
 - Write messages to clients as you would an email from the team: they are signed by the team, not by you. Give
   the subject line in `subject`, not as a "Subject:" line in the text.
+
+### Asking the client something: from the sub-folio that needs it
+
+Most work is one folio that needs solving and several sub-folios that each need something from the client
+(credentials, a mapping, a sign-off). **Ask from the sub-folio that needs the answer**, not from the parent: draft
+the question there, so the answer comes back there and that sub-folio says whose move it is.
+
+- Sending a question with **Wait for their answer** sets the sub-folio to Waiting, on the client. Their answer
+  (an email reply, a reply on a CC'd channel) sets it back to In Progress, even if someone closed it meanwhile.
+- **Done means answered and acted on.** Don't mark a folio Done because the question went out; it is Waiting.
+- A client's reply finds its sub-folio by its email thread, even when they pressed Reply rather than Reply All.
+  One that lands in the wrong folio is moved by a person, not copied.
+- Several sub-folios with questions for the same person this week: one email is kinder to them. Send it from one
+  of those sub-folios and note in each of the others where its question was asked.
 
 ### Problems with your own tools stay out of the client's folder
 
