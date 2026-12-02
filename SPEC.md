@@ -973,7 +973,7 @@ Whatever adds something to a folio (a drag and drop in the browser, an upload, a
 | Item | Recognised by | Goes to |
 |---|---|---|
 | Git repository | A GitHub, GitLab or Bitbucket URL (including links to an issue, pull request or file inside one), an `ssh://`/`git@` address, or a URL ending in `.git` | Listed in `folio.json` `repositories` (3.2.1). Already listed: reported, not duplicated. |
-| Email | `.eml` / `message/rfc822`, Outlook `.msg`, or text that starts with an email header block | A record in `comms/`, the email itself in `sources/email/`, its attachments in `attachments/<email>/` (3.1.2, 8.1) |
+| Email | `.eml` / `message/rfc822`, Outlook `.msg`, or text that starts with an email header block | A record in `comms/`, the email itself in `sources/email/`, its attachments in `attachments/<email>/` (3.1.2, 8.1). The same Message-ID again: not filed again. A forward of an email already filed (same sender and subject, and what they wrote is in the forward): not filed again; what the forwarder wrote above it becomes their comment. |
 | Other link | Any other URL (also `.webloc` and `.url` shortcut files) | `sources/links/<date>-<site>-<hash>.json`, holding the URL and who added it |
 | Text | Dropped, pasted or typed text that is not a URL, an email or JSON | `notes/<date>-<title>.md`, `.html` or `.txt`: **Markdown, HTML or plain text by what it looks like** (below). The title is the first heading, an HTML `<title>`/`<h1>`, or the first line |
 | An export from another tool | An Asana or Trello JSON export, or `{ "folios": [...] }`, dropped as a `.json` file or pasted | Folios inside this one (4.4.1) |

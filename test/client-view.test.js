@@ -99,6 +99,45 @@ test('a client email forwarded in by someone on the team CC list is still the cl
   assert.equal((await f2.comms({ team })).find((m) => m.kind === 'email').thread, 'team');
 });
 
+test('a forward of an email already filed is not filed again; what the forwarder wrote is kept as a comment', async () => {
+  const folio = await make();
+  const original = [
+    'From: Tim Thornburg <tim@acme.org>',
+    'To: Chris Lundberg <chris@engine9.ai>',
+    'Cc: folio+fol-abcd@engine9.ai',
+    'Subject: Donation form is slow',
+    'Date: Sun, 08 Nov 2026 21:40:03 +0000',
+    'Message-ID: <orig-1@acme.org>',
+    '',
+    'Our year-end form takes nine seconds on phones.',
+    'Can you look before Monday?',
+    '',
+    'Tim',
+  ].join('\n');
+  const [first] = await folio.add({ text: original, as: 'auto' }, { actor: staff });
+  const withNote = FORWARD.replace('--\nChris Lundberg', 'Sam, can you take this one?\n\n--\nChris Lundberg');
+  const [again] = await folio.add({ text: withNote, as: 'auto' }, { actor: staff });
+  assert.equal(again.duplicate, true);
+  assert.equal(again.forward_of, first.path);
+  const items = await folio.comms({ team });
+  assert.equal(items.filter((m) => m.kind === 'email').length, 1, 'one email');
+  const note = items.find((m) => m.kind === 'comment');
+  assert.match(note.text, /^Sam, can you take this one\?/);
+  assert.equal(note.author.id, 'chris@engine9.ai');
+  // Forwarded with nothing added: no comment either.
+  const bare = await make();
+  await bare.add({ text: original, as: 'auto' }, { actor: staff });
+  const [r] = await bare.add({ text: FORWARD, as: 'auto' }, { actor: staff });
+  assert.equal(r.duplicate, true);
+  assert.equal((await bare.comms({ team })).length, 1);
+  // A different email from the same person with the same subject is filed.
+  const other = await make();
+  await other.add({ text: original.replace('nine seconds', 'two seconds now, thanks').replace('<orig-1@', '<orig-2@'), as: 'auto' }, { actor: staff });
+  const [o] = await other.add({ text: FORWARD, as: 'auto' }, { actor: staff });
+  assert.equal(o.duplicate, undefined);
+  assert.equal((await other.comms({ team })).filter((m) => m.kind === 'email').length, 2);
+});
+
 test('clientComms shows a client only the client thread, and nothing kept from them', async () => {
   const folio = await make();
   const asked = await folio.receive({ channel: 'email', address: 'tim@acme.org' }, 'Any news?');

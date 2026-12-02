@@ -293,6 +293,23 @@ export function forwardedHeaders(body) {
   return null;
 }
 
+/**
+ * What the person forwarding an email wrote above it (signature left out), or '' when they added nothing. With the
+ * forwarded message's body as `forwarded` (from the line after its headers).
+ */
+export function splitForward(body) {
+  const lines = String(body || '').replace(/\r\n/g, '\n').split('\n');
+  const i = lines.findIndex((l) => FORWARD_MARKER.test(l));
+  if (i < 0) return null;
+  const f = forwardedHeaders(body);
+  // A signature on its own ("--" and a name) is not something they wrote.
+  const above = lines.slice(0, i);
+  const sig = above.findIndex((l) => /^--\s*$/.test(l));
+  const note = cleanEmailText((sig >= 0 ? above.slice(0, sig) : above).join('\n')).text.trim();
+  const forwarded = lines.slice(f?.at ?? i + 1).map((l) => l.replace(/^\s*(?:>\s?)*/, '')).join('\n');
+  return { note, headers: f, forwarded };
+}
+
 /** The address a forwarded email was originally from, lowercase, or null. */
 export function forwardedFrom(body) {
   const f = forwardedHeaders(body);

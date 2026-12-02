@@ -1,6 +1,6 @@
 import { ConflictError, NotFoundError, ValidationError } from './errors.js';
 import { normalizePath } from './fs.js';
-import { binaryBytes, binaryString, cleanEmailText, detachParts, detachable, emailAddress, emailFileParts, forwardedHeaders, looksLikeEmail, parseEmail, parseEmailHeaders, rawHeaderBlock } from './email.js';
+import { binaryBytes, binaryString, cleanEmailText, detachParts, detachable, emailAddress, emailFileParts, forwardedHeaders, looksLikeEmail, parseEmail, parseEmailHeaders, rawHeaderBlock, splitForward } from './email.js';
 import { dataFormat, keepInFolio, summarizeData } from './data.js';
 import { describeRemoved, prohibitedIn, scrubText } from './privacy.js';
 import { parseGithubUrl, repositoryKey } from './repositories.js';
@@ -335,6 +335,39 @@ export async function findEmailByMessageId(folio, id) {
   return null;
 }
 
+const bareSubject = (v) => String(v || '').replace(/^\s*((re|fwd?|fw|aw|wg)\s*:\s*)+/i, '').replace(/\s+/g, ' ').trim().toLowerCase();
+const words = (v) => String(v || '').replace(/^\s*>+/gm, '').replace(/[*_]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+/**
+ * The email in comms/ that a forward carries, when it is already filed: same sender, same subject (Re:/Fwd: aside),
+ * and what that sender wrote appears in the forward (or, when nothing was kept of it, dates within 15 hours, the
+ * forwarded Date having no time zone). Returns { path, note } (`note`: what the forwarder added), or null.
+ */
+export async function findForwardedOriginal(folio, body) {
+  const fwd = splitForward(body);
+  const from = fwd?.headers?.from ? emailAddress(fwd.headers.from) : null;
+  if (!from || !fwd.headers.subject) return null;
+  const subject = bareSubject(fwd.headers.subject);
+  const carried = words(fwd.forwarded);
+  const when = Date.parse(String(fwd.headers.date || '').replace(/\sat\s/i, ' '));
+  for (const p of (await folio.fs.list(COMMS_DIR)).filter((x) => /\.email\.json$/.test(x))) {
+    const cur = await folio.fs.read(p).catch(() => null);
+    let m;
+    try {
+      m = JSON.parse(cur?.text || 'null');
+    } catch {
+      continue;
+    }
+    const h = m?.headers || {};
+    if (!m || m.forwarded?.from || emailAddress(h.from || '') !== from || bareSubject(h.subject) !== subject) continue;
+    const wrote = words(m.text).slice(0, 200);
+    const sameText = wrote.length >= 8 && carried.includes(wrote);
+    const sameTime = !wrote && Number.isFinite(when) && Math.abs(when - Date.parse(h.date || m.at || '')) < 15 * 3600 * 1000;
+    if (sameText || sameTime) return { path: p, note: fwd.note };
+  }
+  return null;
+}
+
 // ---- placement ----
 
 export async function createUnique(fs, dir, name, data, contentType) {
@@ -626,6 +659,16 @@ async function fileEmail(folio, item, c, { actor, via, record, day }) {
     let summarised = false;
     if (item.summary && /\.email\.json$/.test(existing)) summarised = Boolean(await setEmailSummary(folio, existing, item.summary, { actor, onlyIfMissing: true }).catch(() => null));
     return [{ kind: 'email', path: existing, email: headers, duplicate: true, summary: `${what} is already in this folio${summarised ? '; added the summary' : ''}` }];
+  }
+  if (eml && !item.keep_forward) {
+    // A forward of an email already filed here (the client wrote to the folio and to someone who then forwarded it)
+    // is not filed again; what the forwarder wrote above it is kept as their comment.
+    const body = parseEmail(peek(bytes, bytes.length))?.text || '';
+    const orig = await findForwardedOriginal(folio, body).catch(() => null);
+    if (orig) {
+      const said = orig.note ? await folio.post('comment', `${orig.note}\n\n(Forwarded by email: ${headers.subject || 'an email'}, already in this folio as ${orig.path}.)`, { actor, via }) : null;
+      return [{ kind: 'email', path: orig.path, email: headers, duplicate: true, forward_of: orig.path, ...(said?.path ? { comment: said.path } : {}), summary: `${what} forwards an email already in this folio (${orig.path}); not filed again${said ? ', what was written above it is kept as a comment' : ''}` }];
+    }
   }
   const at = isoDate(headers.date) || folio.now();
   const slug = slugify(headers.subject || (item.name || '').replace(/\.[^.]+$/, ''), 48) || 'email';
