@@ -159,6 +159,19 @@ to them. Never the team's notes, agents' reports, other files, the checklist, ta
 - Write messages to clients as you would an email from the team: they are signed by the team, not by you. Give
   the subject line in `subject`, not as a "Subject:" line in the text.
 
+### Backlog is a decision, discussed with the client
+
+Clients see the same status words as the team. To a client, **Backlog** says "not now", so putting their request there
+is an explicit move, not a place to leave things:
+
+- **Talk to the client first.** Tell them it is not scheduled, why, and what would change that, and hear whether they
+  agree. Then set the status, and record what was agreed in the conversation.
+- **Starting there is not a decision.** A request a client opens, and a sub-folio, start in Backlog unless given another
+  status. Look at a client's new request promptly and set it to Planned or Active, or have the conversation above.
+- Agents do not move a client's request to Backlog on their own. Suggest it to the team, and draft the message to the
+  client if asked.
+- Internal sub-folios the client cannot see can sit in Backlog without asking anyone.
+
 ### Asking the client something: from the sub-folio that needs it
 
 Most work is one folio that needs solving and several sub-folios that each need something from the client
