@@ -542,7 +542,7 @@ export class Folio {
 
   /**
    * The client answered (SPEC 5.7.4): when the folio was waiting on them, it needs the team again: `waiting_on` is
-   * cleared and the status goes back to In Progress, even from Done (it was closed before they answered). A folio
+   * cleared and the status goes back to Active, even from Completed (it was closed before they answered). A folio
    * that was not waiting on the client is left alone. Returns the manifest, or null when nothing changed.
    */
   async clientAnswered({ actor = { type: 'system', id: 'folio' }, via = 'folio-lib' } = {}) {
@@ -1199,7 +1199,7 @@ export class Folio {
    */
   async overview({ statusOf } = {}) {
     const [{ manifest }, kids, taskList, list] = await Promise.all([this.manifest(), this.children({ statusOf }), this.tasks(), this.checklist()]);
-    const counts = { ready: 0, in_progress: 0, waiting: 0, blocked: 0, draft: 0, done: 0 };
+    const counts = { ready: 0, active: 0, waiting: 0, blocked: 0, draft: 0, completed: 0 };
     for (const c of kids) counts[c.readiness.state] += 1;
     return {
       folio: manifest,

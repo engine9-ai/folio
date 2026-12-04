@@ -470,11 +470,11 @@ A folio's **status** is, after its title, the most important thing about it. It 
 |---|---|---|
 | `draft` | Draft (shown only when used) | Being assembled; not yet real work. |
 | `backlog` | Backlog | Recorded, not scheduled. |
-| `planned` | Up Next | Scheduled to start soon. |
-| `active` | In Progress | Work is proceeding. The default for a new top-level folio; a folio created inside another starts in `backlog`. |
+| `planned` | Planned | Scheduled to start soon. |
+| `active` | Active | Work is proceeding. The default for a new top-level folio; a folio created inside another starts in `backlog`. |
 | `waiting` | Waiting | Progress depends on an external response or decision. |
-| `review` | In Review | Delivered for review or approval. |
-| `completed` | Done | The agreed outcome is delivered; records remain accessible. |
+| `review` | Review | Delivered for review or approval. |
+| `completed` | Completed | The agreed outcome is delivered; records remain accessible. |
 | `archived` | Archived (hidden unless asked) | Retained for history and reference, with conspicuous read-only defaults. |
 
 A folio may use a status of its own (a lowercase word such as `blocked-on-legal`); validation warns, and boards show it as an extra column. A folio can be reopened. Closing or archiving a folio must not discard histories, feedback, or artifacts. Moving it between top-level folders is an intentional administrative action involving a fresh permission assessment. `folio.setStatus(status)` changes it; hosts may keep a disposable index of titles and statuses (12.3) and are told of every change through `onManifest`.
@@ -540,12 +540,12 @@ Folio adopts the useful concepts of dependency-aware trackers such as Beads, wit
 
 | State | When |
 |---|---|
-| `done` | Status `completed` or `archived`. |
-| `blocked` | Any `blocked_by` folio is not done, or `hold` is set. |
+| `completed` | Status `completed` or `archived`. |
+| `blocked` | Any `blocked_by` folio is not completed or archived, or `hold` is set. |
 | `draft` | Status `draft`. |
 | `waiting` | `waiting_on` is set, or status `waiting` or `review`. |
 | `ready` | Status `backlog` or `planned`, with nothing blocking it: someone could usefully start it now. |
-| `in_progress` | Any other status (normally `active`). |
+| `active` | Any other status (normally `active`). |
 
 The **Ready** view lists the folios inside a folio that are ready, each with its reason.
 
@@ -561,7 +561,7 @@ Direct editing of the files is legitimate. A host should flag changes it cannot 
 
 ### 5.5 Interactions
 
-A folio can be created from an email, a feedback response, a document, an artifact annotation, or a discovery made in another folio (`discovered_from`). People update it, comment on it, assign it, attach evidence, add blockers and mark it done. Closing invites a short update: what changed, how it was verified, what remains open. Reopening is a status change; the record is kept.
+A folio can be created from an email, a feedback response, a document, an artifact annotation, or a discovery made in another folio (`discovered_from`). People update it, comment on it, assign it, attach evidence, add blockers and mark it completed. Closing invites a short update: what changed, how it was verified, what remains open. Reopening is a status change; the record is kept.
 
 
 ### 5.7 CC: people and channels kept informed
@@ -608,7 +608,7 @@ The common case: a request comes in from a client; someone acknowledges it at on
 - **Replied outside Folio.** A client answered by phone, in a meeting or from mail that did not copy the folio: `folio.markRepliedOutside(note, { at })` posts an update with `replied_outside: true`. The note is **required** (what the client was told, how and by whom), because it is the only record later readers have. It stays on the team's side (the client never sees it) but counts as an answer for the timing: `answered_outside` and `last_outside` in `clientThread()`.
 - **One conversation.** The client thread is not a separate place: it is interleaved with the team's messages in time order, so the people working the folio always see what the client has been told. Pages mark client messages clearly ("To Tim, Joe", "From Tim") and may filter to the client thread alone.
 - **Timing** (`clientThread(items)`, `folio.clientThread()`): `waiting` is `us` when the client's latest message is unanswered (since the first unanswered one) and `client` when the last word was ours (since then); plus `first_in`, `first_reply` (first response time), `last_in`, `last_out`, `unanswered`, `sent` and `received`. Hosts show it on the folio and its card, against a reply target they configure; a folio that is done needs no reply.
-- **Closing.** Sending the summary to the client and setting the status are one step in a host's composer ("Send and mark Done").
+- **Closing.** Sending the summary to the client and setting the status are one step in a host's composer ("Send and mark Completed").
 - CC addresses are client and account contacts (3.7(3)); they are not secrets, and no credential or token for a channel belongs in the list.
 
 #### 5.7.3 Drafts: a person approves every client message
@@ -649,13 +649,13 @@ Most work is one folio that needs solving and several sub-folios, each of which 
 (credentials, a field mapping, a sign-off). Each such sub-folio **owns its own exchange with the client**: the
 question is sent from it, the answer comes back to it (8.1.3), and its status says whose move it is.
 
-- **Waiting on the client.** `folio.awaitClient()` sets `waiting_on: "client"` and, unless the folio is done,
+- **Waiting on the client.** `folio.awaitClient()` sets `waiting_on: "client"` and, unless the folio is completed,
   status `waiting`. Sending a client message with `awaitReply` (5.7.3) does it. Readiness reads "Waiting on client."
 - **Needs us.** `folio.clientAnswered()`: when the folio was waiting on the client, `waiting_on` is cleared and the
-  status goes back to `active`, **even from Done**: a folio closed before the client answered was closed early, and
+  status goes back to `active`, **even from Completed**: a folio closed before the client answered was closed early, and
   the answer needs someone. A folio not waiting on the client is left alone. Hosts call it when the client thread's
   timing turns to `waiting: "us"` (a client message after the last thing sent to them), whichever way it came in.
-- **Done while waiting.** A host asks before closing a folio that is still waiting on the client ("Close without
+- **Completed while waiting.** A host asks before closing a folio that is still waiting on the client ("Close without
   their answer?"). Closing keeps `waiting_on`, so a late answer still reopens it.
 - **The parent.** The folio that needs solving does not carry its sub-folios' conversations. Hosts may show, on it,
   which sub-folios wait on the client and which need the team, from each one's `waiting_on`, status and client
@@ -764,7 +764,7 @@ Some folios need a short list of small things to tick off ("Confirm the launch d
 It is deliberately simple and quick:
 
 - **An item is one line of text, done or not.** No owners, dates, nesting, blockers, comments or history. Anything that needs one of those is a **sub-folio** (usually type `action`), and any item can be turned into one ("Make Folio": the item becomes a folio inside this one, with its text as the title, and leaves the checklist).
-- **It changes nothing else.** Ticking an item does not post to the conversation, change the folio's status or readiness, or add to its change history (5.4). People mark the folio done (4.3).
+- **It changes nothing else.** Ticking an item does not post to the conversation, change the folio's status or readiness, or add to its change history (5.4). People mark the folio completed (4.3).
 - **At most 50 items**, each at most 300 characters. A longer list is work broken down into folios.
 - **Plain files.** The checklist is part of `README.md`, so it reads and edits in any Markdown editor and travels with the folio. Only the lines that are items (`- [ ]`, `- [x]`, also `*` or `+`) in the first section headed `Checklist` (any heading level, up to the next heading of the same or higher level; not inside code fences) are the checklist. Items are numbered from 1 in order; other lines in the section and the rest of the README are left alone. Adding to a folio with no checklist adds a `## Checklist` section at the end of its README.
 - Text is scrubbed of card numbers and credentials like everything else (3.7).
@@ -1157,7 +1157,7 @@ A folder opens as a **board**, like a kanban board: every folio inside it (at an
 
 A folio opens as itself, like a case in a help desk or a card on a project board, not as a folder. Its main view shows, on one page:
 
-- Title, state (with the reason when it is blocked, waiting or a draft) and Mark Done.
+- Title, state (with the reason when it is blocked, waiting or a draft) and Mark Completed.
 - Description and files (attachments and notes).
 - The whole conversation from `comms/` (emails, comments, updates, agents' reports) in time order, with a composer that takes text and files.
 - A side column: the folios inside it (sub-folios), with a one-line add; details: status, type, owner, target date, tags, what it waits on, **CC** in its two lists, **Team** and **Client** (people and channels, each showing whether this deployment delivers to it, and movable between the lists), its email address, repositories, **tasks** (each with its state, environment and whether it is overdue; 5.8), recent changes and sharing.

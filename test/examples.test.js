@@ -24,7 +24,7 @@ test('website-refresh shows folios inside folios, blockers and readiness', async
   const kids = Object.fromEntries((await folio.children()).map((c) => [c.title, c]));
   assert.deepEqual(Object.keys(kids).sort(), ['Launch readiness checklist', 'Migrate help content', 'New sign-in and account page design']);
   assert.equal(kids['Launch readiness checklist'].readiness.state, 'blocked');
-  assert.equal(kids['Migrate help content'].readiness.state, 'in_progress');
+  assert.equal(kids['Migrate help content'].readiness.state, 'active');
   const design = await folio.child('new-sign-in-and-account-page-design');
   const [bug] = await (await Folio.open(design.root, { nested: 'detect' })).children();
   assert.equal(bug.type, 'bug');

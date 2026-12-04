@@ -128,7 +128,7 @@ test('nested folios: a folio inside a folio keeps its own files', async () => {
 test('folio status: standard statuses, custom ones allowed with a warning, setStatus tells the host', async () => {
   const { FOLIO_STATUSES, folioStatusLabel, validateManifest } = await import('../src/index.js');
   assert.deepEqual(FOLIO_STATUSES, ['draft', 'backlog', 'planned', 'active', 'waiting', 'review', 'completed', 'archived']);
-  assert.equal(folioStatusLabel('active'), 'In Progress');
+  assert.equal(folioStatusLabel('active'), 'Active');
   assert.equal(folioStatusLabel('blocked-on-legal'), 'Blocked on legal');
   const fs = new MemoryFs();
   const seen = [];

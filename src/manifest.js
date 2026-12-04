@@ -11,9 +11,10 @@ export const FORMAT_REVISION = 1;
  * ("blocked-on-legal"); boards show it as an extra column.
  */
 export const FOLIO_STATUSES = ['draft', 'backlog', 'planned', 'active', 'waiting', 'review', 'completed', 'archived'];
-export const FOLIO_STATUS_LABELS = Object.freeze({ draft: 'Draft', backlog: 'Backlog', planned: 'Up Next', active: 'In Progress', waiting: 'Waiting', review: 'In Review', completed: 'Done', archived: 'Archived' });
+/** A status reads as its own word, capitalized: the same for the team and for clients. */
+export const FOLIO_STATUS_LABELS = Object.freeze(Object.fromEntries(FOLIO_STATUSES.map((s) => [s, s[0].toUpperCase() + s.slice(1)])));
 export const FOLIO_STATUS_PATTERN = /^[a-z][a-z0-9_-]{0,39}$/;
-/** "In Progress" for active; a custom status reads as its words ("blocked-on-legal" -> "Blocked on legal"). */
+/** "Active" for active; a custom status reads as its words ("blocked-on-legal" -> "Blocked on legal"). */
 export const folioStatusLabel = (s) => FOLIO_STATUS_LABELS[s] || String(s || '').replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
 const ID_ALPHABET = 'abcdefghjkmnpqrstvwxyz23456789';

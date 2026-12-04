@@ -16,7 +16,7 @@ export const FOLIO_TYPES = ['project', 'action', 'ticket', 'request', 'support',
 export const RELATIONSHIP_TYPES = ['blocked_by', 'related', 'discovered_from', 'duplicate_of', 'supersedes'];
 /** Statuses that mean the work is over: a folio blocked only by these is not blocked. */
 export const DONE_STATUSES = ['completed', 'archived'];
-export const READINESS_STATES = ['ready', 'in_progress', 'waiting', 'blocked', 'draft', 'done'];
+export const READINESS_STATES = ['ready', 'active', 'waiting', 'blocked', 'draft', 'completed'];
 
 const FOLIO_ID = /^[a-z0-9][a-z0-9-]{2,63}$/;
 export const isFolioId = (s) => typeof s === 'string' && FOLIO_ID.test(s);
@@ -72,16 +72,16 @@ export function wouldCycle(nodes, from, type, to) {
  */
 export function readiness(m, statusOf = () => undefined) {
   const status = m?.status || 'active';
-  if (DONE_STATUSES.includes(status)) return { ready: false, state: 'done', reasons: [status === 'archived' ? 'Archived.' : 'Done.'] };
+  if (DONE_STATUSES.includes(status)) return { ready: false, state: 'completed', reasons: [status === 'archived' ? 'Archived.' : 'Completed.'] };
   const open = (m.relationships || []).filter((r) => r.type === 'blocked_by').map((r) => r.target).filter((id) => !DONE_STATUSES.includes(statusOf(id)));
   const reasons = [];
   if (m.hold) reasons.push(`On hold${m.hold.reason ? `: ${m.hold.reason}` : ''}.`);
-  if (open.length) reasons.push(`Waiting for ${open.join(', ')} to be done.`);
+  if (open.length) reasons.push(`Waiting for ${open.join(', ')} to be completed.`);
   if (reasons.length) return { ready: false, state: 'blocked', reasons, blocked_by: open };
   if (status === 'draft') return { ready: false, state: 'draft', reasons: ['Still a draft.'] };
   if (m.waiting_on) return { ready: false, state: 'waiting', reasons: [`Waiting on ${m.waiting_on}.`] };
   if (status === 'waiting') return { ready: false, state: 'waiting', reasons: ['Waiting.'] };
-  if (status === 'review') return { ready: false, state: 'waiting', reasons: ['In review.'] };
+  if (status === 'review') return { ready: false, state: 'waiting', reasons: ['Review.'] };
   if (status === 'backlog' || status === 'planned') return { ready: true, state: 'ready', reasons: ['Not started, and nothing unfinished blocks it.'] };
-  return { ready: false, state: 'in_progress', reasons: ['In progress.'] };
+  return { ready: false, state: 'active', reasons: ['Active.'] };
 }

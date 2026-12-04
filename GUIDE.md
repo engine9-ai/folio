@@ -166,8 +166,8 @@ Most work is one folio that needs solving and several sub-folios that each need 
 the question there, so the answer comes back there and that sub-folio says whose move it is.
 
 - Sending a question with **Wait for their answer** sets the sub-folio to Waiting, on the client. Their answer
-  (an email reply, a reply on a CC'd channel) sets it back to In Progress, even if someone closed it meanwhile.
-- **Done means answered and acted on.** Don't mark a folio Done because the question went out; it is Waiting.
+  (an email reply, a reply on a CC'd channel) sets it back to Active, even if someone completed it meanwhile.
+- **Completed means answered and acted on.** Don't mark a folio Completed because the question went out; it is Waiting.
 - A client's reply finds its sub-folio by its email thread, even when they pressed Reply rather than Reply All.
   One that lands in the wrong folio is moved by a person, not copied.
 - Several sub-folios with questions for the same person this week: one email is kinder to them. Send it from one

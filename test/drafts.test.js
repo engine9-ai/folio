@@ -184,7 +184,7 @@ test('waiting on the client: set when a question is sent, cleared (and reopened)
   let { manifest } = await folio.manifest();
   assert.equal(manifest.status, 'waiting');
   assert.equal(manifest.waiting_on, 'client');
-  // Closed before they answered: stays Done, still waiting on them.
+  // Closed before they answered: stays Completed, still waiting on them.
   await folio.setStatus('completed');
   assert.equal(await folio.awaitClient({ actor: staff }), null);
   // Their answer needs us again, even though it was closed.

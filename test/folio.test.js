@@ -80,13 +80,13 @@ test('readiness: blockers, holds, waiting, review and in progress are told apart
   const c = await folio.createChild({ title: 'Approve', status: 'review' });
   await b.folio.relate('blocked_by', a.id);
   let kids = Object.fromEntries((await folio.children()).map((k) => [k.title, k.readiness]));
-  assert.equal(kids.Design.state, 'in_progress');
+  assert.equal(kids.Design.state, 'active');
   assert.equal(kids.Build.state, 'blocked');
   assert.match(kids.Build.reasons[0], new RegExp(`Waiting for ${a.id}`));
   assert.equal(kids.Approve.state, 'waiting');
   await a.folio.setStatus('completed');
   kids = Object.fromEntries((await folio.children()).map((k) => [k.title, k.readiness]));
-  assert.deepEqual([kids.Design.state, kids.Build.state, kids.Build.ready], ['done', 'ready', true]);
+  assert.deepEqual([kids.Design.state, kids.Build.state, kids.Build.ready], ['completed', 'ready', true]);
   assert.equal(readiness({ status: 'backlog', hold: { reason: 'budget' } }).state, 'blocked');
   assert.equal(readiness({ status: 'draft' }).state, 'draft');
   assert.equal(readiness({ status: 'planned', waiting_on: 'the client' }).reasons[0], 'Waiting on the client.');
@@ -114,7 +114,7 @@ test('overview: the folios inside by state, what is ready, tags', async () => {
   await folio.createChild({ title: 'Two', status: 'active', tags: ['billing'] });
   await folio.createChild({ title: 'Three', status: 'completed' });
   const o = await folio.overview();
-  assert.deepEqual(o.folios, { total: 3, ready: 1, in_progress: 1, waiting: 0, blocked: 0, draft: 0, done: 1 });
+  assert.deepEqual(o.folios, { total: 3, ready: 1, active: 1, waiting: 0, blocked: 0, draft: 0, completed: 1 });
   assert.deepEqual(o.ready.map((r) => r.title), ['One']);
   assert.deepEqual(o.tags, ['auth', 'billing']);
 });
