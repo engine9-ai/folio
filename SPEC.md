@@ -698,7 +698,7 @@ A task has:
 3. It waits for the task, polling the platform.
 4. It brings the record up to date (`folio.updateTask()`; MCP `update_task`): state, records, result, output. Then it carries on with the folio's work.
 
-A task may be the whole of a folio's work ("Spin up client X" is a folio; Create database and Install plugins are its tasks), its context (a sample run that shows what the data looks like), or one step among many. A folio is not completed automatically when its tasks are; people (or agents) set the folio's status (4.3).
+A task may be the whole of a folio's work ("Spin up client X" is a folio; Create database and Install plugins are its tasks), its context (a sample run that shows what the data looks like), or one step among many. A folio is not completed automatically when its tasks are; people set the folio's status, or agents when asked (4.3). An agent completes or archives a folio only when a person expressly asks it to.
 
 **On disk**, each task has its own folder in `tasks/`, named after its title, so tasks can later become something richer (even folios) without moving:
 

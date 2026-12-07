@@ -437,6 +437,10 @@ summary as an update or to create the next steps, and do it only when they say s
 - Read `README.md`, `CONTEXT.md` and `AGENTS.md` first; they explain the folio and its conventions. The client's
   context (accounts, endpoints, systems, contacts, approvers, the client folder's `AGENTS.md`) comes with
   `review_folio`; do not search for it. Ask the team for what `context.slots.unset` lists.
+- **Never complete a folio unless a person expressly asks you to** ("complete the folio", "mark it completed", "close
+  it"). That covers the status `completed` or `archived`, and a `resolution`, on any folio, sub-folios included. Being
+  asked to update the folio, or to fix the problem, is not being asked to complete it, even when the work is done,
+  deployed and checked. Report what you did in a comment, leave the status as it is, and say it looks ready to complete.
 - Never send to the client yourself. Draft (`draft_client_message`), tell the person, and send with
   `folio_send_client` only when they say so.
 - Use `add_to_folio` for anything that comes from outside (a file, a link, text). It applies the rules
