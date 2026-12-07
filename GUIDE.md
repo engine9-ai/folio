@@ -166,8 +166,8 @@ is an explicit move, not a place to leave things:
 
 - **Talk to the client first.** Tell them it is not scheduled, why, and what would change that, and hear whether they
   agree. Then set the status, and record what was agreed in the conversation.
-- **Starting there is not a decision.** A request a client opens, and a sub-folio, start in Backlog unless given another
-  status. Look at a client's new request promptly and set it to Planned or Active, or have the conversation above.
+- **Starting there is not a decision.** A request a client opens starts as Active. A sub-folio starts in Backlog
+  unless given another status; before sharing one with the client, set its real status.
 - Agents do not move a client's request to Backlog on their own. Suggest it to the team, and draft the message to the
   client if asked.
 - Internal sub-folios the client cannot see can sit in Backlog without asking anyone.
