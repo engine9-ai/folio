@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ConflictError, Folio, MemoryFs, ValidationError, parseGithubUrl, readiness, validateFolio } from '../src/index.js';
+import { ConflictError, Folio, MemoryFs, ValidationError, parseGithubUrl, readiness, validateFolio, validateManifest } from '../src/index.js';
 
 const fixedNow = () => '2026-11-02T10:00:00.000Z';
 const actor = { type: 'user', id: 'sam@example.com' };
@@ -221,4 +221,37 @@ test('search finds text in this folio, not in the folios inside it', async () =>
 test('paths cannot escape the folio', async () => {
   const fs = new MemoryFs();
   for (const p of ['../x', '/etc/passwd', 'a/../../b', 'a\\b']) await assert.rejects(fs.read(p), /path|Path/i);
+});
+
+test('a folio may have no status: not on a board, not counted as work, and the folios inside it start with none', async () => {
+  const fs = new MemoryFs();
+  const folio = await Folio.init(fs, { title: 'Handbook', status: 'none', now: fixedNow, actor });
+  const { manifest } = await folio.manifest();
+  assert.equal('status' in manifest, false);
+  assert.equal((await validateFolio(fs)).ok, true);
+  assert.deepEqual(readiness(manifest), { ready: false, state: 'none', reasons: ['No status.'] });
+  // A folio inside it starts with no status too; one asked for with a status gets it.
+  const page = await folio.createChild({ title: 'Onboarding' }, { actor });
+  assert.equal('status' in page.manifest, false);
+  assert.equal((await folio.createChild({ title: 'Fix typo', status: 'active' }, { actor })).manifest.status, 'active');
+  // Add a status, then remove it again ("none", "" and null all mean no status); each is in the history.
+  assert.equal((await page.folio.setStatus('Active', { actor })).status, 'active');
+  assert.equal('status' in (await page.folio.setStatus('none', { actor })), false);
+  await page.folio.edit({ status: 'review' }, { actor });
+  assert.equal('status' in (await page.folio.edit({ status: '' }, { actor })), false);
+  // "none" is never written as a status.
+  assert.ok(validateManifest({ ...manifest, status: 'none' }).some((p) => p.code === 'manifest_status'));
+  // A folio in a folio that has a status still starts in Backlog.
+  const { folio: work } = await make();
+  assert.equal((await work.createChild({ title: 'Step' })).manifest.status, 'backlog');
+});
+
+test('a folio with no status keeps none when it waits on the client and when they answer', async () => {
+  const { folio } = await make();
+  await folio.setStatus('none', { actor });
+  const waiting = await folio.awaitClient({ actor });
+  assert.deepEqual([waiting.waiting_on, 'status' in waiting], ['client', false]);
+  assert.equal(readiness(waiting).state, 'none');
+  const answered = await folio.clientAnswered();
+  assert.deepEqual([answered.waiting_on, 'status' in answered], [undefined, false]);
 });

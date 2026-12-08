@@ -159,6 +159,13 @@ to them. Never the team's notes, agents' reports, other files, the checklist, ta
 - Write messages to clients as you would an email from the team: they are signed by the team, not by you. Give
   the subject line in `subject`, not as a "Subject:" line in the text.
 
+### A folio without a status
+
+A folio does not have to be work. One with **no status** (set the status to "none", or remove it) stays off the
+boards and out of counts of open work and is shown much like a folder, while keeping its conversation, files and
+sharing: use it for documentation, reference material or anything else that is not a piece of work. Folios created
+inside it start with no status too. Do not give such a folio a status unless someone asks for one.
+
 ### Backlog is a decision, discussed with the client
 
 Clients see the same status words as the team. To a client, **Backlog** says "not now", so putting their request there

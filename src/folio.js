@@ -1,5 +1,5 @@
 import { ConflictError, NotFoundError, ValidationError } from './errors.js';
-import { FOLIO_STATUS_PATTERN, createManifest, newFolioId, validateManifest } from './manifest.js';
+import { FOLIO_STATUS_PATTERN, createManifest, newFolioId, statusOrNone, validateManifest } from './manifest.js';
 import { addRepositoryTo, describeRepository, removeRepositoryFrom, repositoryKey } from './repositories.js';
 import { removeFlowFrom, upsertFlowIn } from './flows.js';
 import { DONE_STATUSES, RELATIONSHIP_TYPES, RESERVED_TYPES, RESERVED_TYPE_MESSAGE, isFolioId, normalizeTags, readiness, wouldCycle } from './relations.js';
@@ -182,7 +182,8 @@ export class Folio {
     for (const [k, v] of Object.entries(patch || {})) {
       if (!EDITABLE.includes(k)) throw new ValidationError(`${k} cannot be edited this way (editable: ${EDITABLE.join(', ')})`);
       if (k === 'tags') clean.tags = normalizeTags(v).length ? normalizeTags(v) : undefined;
-      else if (k === 'status' || k === 'type') clean[k] = v ? String(v).trim().toLowerCase() : undefined;
+      else if (k === 'status') clean.status = statusOrNone(v);
+      else if (k === 'type') clean[k] = v ? String(v).trim().toLowerCase() : undefined;
       else if (typeof v === 'string') clean[k] = k === 'title' ? v.trim() : scrubText(v).text.trim() || undefined;
       else clean[k] = v ?? undefined;
     }
@@ -192,10 +193,13 @@ export class Folio {
     return this.updateManifest(clean, { actor, via, ifMatch });
   }
 
-  /** Set the folio's status (its column on the folder's board). */
+  /**
+   * Set the folio's status (its column on the folder's board). "none" (or "", null) removes it: a folio with no
+   * status is not on a board and is not counted as work.
+   */
   async setStatus(status, opts = {}) {
-    const s = String(status || '').trim().toLowerCase();
-    if (!FOLIO_STATUS_PATTERN.test(s)) throw new ValidationError(`“${status}” is not a status`);
+    const s = statusOrNone(status);
+    if (s !== undefined && !FOLIO_STATUS_PATTERN.test(s)) throw new ValidationError(`“${status}” is not a status`);
     return this.updateManifest({ status: s }, opts);
   }
 
@@ -393,7 +397,10 @@ export class Folio {
       if (!(await this.root.list(name)).length) dir = name;
     }
     if (!dir) throw new ValidationError('Could not find a free folder name');
-    const { title, summary, description, status = 'backlog', tags, ...fields } = input;
+    // A folio inside one with no status starts with none too (a folder-like tree stays that way); otherwise Backlog.
+    const { title, summary, description, tags, ...fields } = input;
+    const status = 'status' in input ? (statusOrNone(input.status) ?? null) : (await this.manifest()).manifest.status ? 'backlog' : null;
+    delete fields.status;
     const child = await Folio.init(new SubFs(this.root, dir), { title: scrubText(String(title)).text, summary, description: description ? scrubText(String(description)).text : undefined, status, tags, now: this.now, actor, via, ...fields });
     const { manifest } = await child.manifest();
     if (!this.nested.includes(dir) && !this.nested.some((d) => dir.startsWith(`${d}/`))) {
@@ -529,12 +536,13 @@ export class Folio {
   }
 
   /**
-   * The folio now waits on the client (SPEC 5.7.4): `waiting_on: "client"`, and status Waiting unless it is done.
+   * The folio now waits on the client (SPEC 5.7.4): `waiting_on: "client"`, and status Waiting unless it is done or
+   * has no status (a folio with no status keeps none).
    * Called when a message that asks the client something is sent. Returns the manifest, or null when nothing changed.
    */
   async awaitClient({ actor = defaultActor, via = 'folio-lib' } = {}) {
     const { manifest } = await this.manifest();
-    const done = DONE_STATUSES.includes(manifest.status);
+    const done = DONE_STATUSES.includes(manifest.status) || !manifest.status;
     const patch = { waiting_on: 'client', ...(done ? {} : { status: 'waiting' }) };
     if (manifest.waiting_on === 'client' && (done || manifest.status === 'waiting')) return null;
     return this.updateManifest(patch, { actor, via });
@@ -543,12 +551,13 @@ export class Folio {
   /**
    * The client answered (SPEC 5.7.4): when the folio was waiting on them, it needs the team again: `waiting_on` is
    * cleared and the status goes back to Active, even from Completed (it was closed before they answered). A folio
-   * that was not waiting on the client is left alone. Returns the manifest, or null when nothing changed.
+   * that was not waiting on the client is left alone, and one with no status keeps none. Returns the manifest, or
+   * null when nothing changed.
    */
   async clientAnswered({ actor = { type: 'system', id: 'folio' }, via = 'folio-lib' } = {}) {
     const { manifest } = await this.manifest();
     if (manifest.waiting_on !== 'client') return null;
-    return this.updateManifest({ waiting_on: undefined, status: 'active' }, { actor, via });
+    return this.updateManifest({ waiting_on: undefined, ...(manifest.status ? { status: 'active' } : {}) }, { actor, via });
   }
 
   /**

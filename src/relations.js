@@ -16,7 +16,8 @@ export const FOLIO_TYPES = ['project', 'action', 'ticket', 'request', 'support',
 export const RELATIONSHIP_TYPES = ['blocked_by', 'related', 'discovered_from', 'duplicate_of', 'supersedes'];
 /** Statuses that mean the work is over: a folio blocked only by these is not blocked. */
 export const DONE_STATUSES = ['completed', 'archived'];
-export const READINESS_STATES = ['ready', 'active', 'waiting', 'blocked', 'draft', 'completed'];
+/** `none`: the folio has no status, so it is not work to be tracked (it is shown much like a folder). */
+export const READINESS_STATES = ['ready', 'active', 'waiting', 'blocked', 'draft', 'completed', 'none'];
 
 const FOLIO_ID = /^[a-z0-9][a-z0-9-]{2,63}$/;
 export const isFolioId = (s) => typeof s === 'string' && FOLIO_ID.test(s);
@@ -71,7 +72,8 @@ export function wouldCycle(nodes, from, type, to) {
  * Returns { state, ready, reasons, blocked_by? } with state one of READINESS_STATES.
  */
 export function readiness(m, statusOf = () => undefined) {
-  const status = m?.status || 'active';
+  if (!m?.status) return { ready: false, state: 'none', reasons: ['No status.'] };
+  const status = m.status;
   if (DONE_STATUSES.includes(status)) return { ready: false, state: 'completed', reasons: [status === 'archived' ? 'Archived.' : 'Completed.'] };
   const open = (m.relationships || []).filter((r) => r.type === 'blocked_by').map((r) => r.target).filter((id) => !DONE_STATUSES.includes(statusOf(id)));
   const reasons = [];

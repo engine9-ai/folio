@@ -14,6 +14,16 @@ export const FOLIO_STATUSES = ['draft', 'backlog', 'planned', 'active', 'waiting
 /** A status reads as its own word, capitalized: the same for the team and for clients. */
 export const FOLIO_STATUS_LABELS = Object.freeze(Object.fromEntries(FOLIO_STATUSES.map((s) => [s, s[0].toUpperCase() + s.slice(1)])));
 export const FOLIO_STATUS_PATTERN = /^[a-z][a-z0-9_-]{0,39}$/;
+/**
+ * A folio may have no status at all: then it is not on a board and is not counted as work; it is shown much like a
+ * folder. `status` is simply absent from its folio.json. "none" (or null, or "") is how callers ask for that.
+ */
+export const NO_STATUS = 'none';
+/** A requested status, lowercased; undefined for no status ("none", "", null). */
+export const statusOrNone = (v) => {
+  const s = v === null || v === undefined ? '' : String(v).trim().toLowerCase();
+  return !s || s === NO_STATUS ? undefined : s;
+};
 /** "Active" for active; a custom status reads as its words ("blocked-on-legal" -> "Blocked on legal"). */
 export const folioStatusLabel = (s) => FOLIO_STATUS_LABELS[s] || String(s || '').replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
@@ -27,13 +37,14 @@ export function newFolioId(random = (n) => crypto.getRandomValues(new Uint8Array
 }
 
 export function createManifest({ title, id, summary, status = 'draft', now = new Date().toISOString(), ...rest }) {
+  status = statusOrNone(status);
   return {
     format: FORMAT,
     format_revision: FORMAT_REVISION,
     id: id || newFolioId(),
     title,
     ...(summary ? { summary } : {}),
-    status,
+    ...(status ? { status } : {}),
     created_at: now,
     updated_at: now,
     ...rest,
@@ -54,7 +65,7 @@ export function validateManifest(m) {
   if (typeof m.id !== 'string' || !/^[a-z0-9][a-z0-9-]{2,63}$/.test(m.id)) err('manifest_id', 'id must be a stable lowercase identifier');
   if (typeof m.title !== 'string' || !m.title.trim()) err('manifest_title', 'title is required');
   if (m.status !== undefined) {
-    if (typeof m.status !== 'string' || !FOLIO_STATUS_PATTERN.test(m.status)) err('manifest_status', `status must be a lowercase word such as ${FOLIO_STATUSES.join(', ')}`);
+    if (typeof m.status !== 'string' || !FOLIO_STATUS_PATTERN.test(m.status) || m.status === NO_STATUS) err('manifest_status', `status must be a lowercase word such as ${FOLIO_STATUSES.join(', ')}`);
     else if (!FOLIO_STATUSES.includes(m.status))
       problems.push({ level: 'warning', code: 'manifest_custom_status', path: 'folio.json', message: `"${m.status}" is not a standard status (${FOLIO_STATUSES.join(', ')}); boards show it as its own column` });
   }

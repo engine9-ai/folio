@@ -3,6 +3,8 @@
 
 > **Status.** This is the working specification as finalised in the 2 November 2026 product conversation. It supersedes the earlier draft. It remains a living document: where a decision here conflicts with an earlier idea, this document wins. Scope for the first release is in [section 19](#19-version-1-scope-and-deferred-work).
 >
+> **Changes on 8 December 2026 (no status):** a folio may have **no status** (4.3). It is not on a board and is not counted as work: its readiness is `none`, and it is shown much like a folder that has a conversation, files and sharing. Folio has no separate concept for this (no type, no "tracking"): the status is simply absent from `folio.json`, and people add or remove one. A folio created inside one with no status starts with none. Waiting on the client and the client's answer change only `waiting_on` on such a folio.
+>
 > **Changes on 1 December 2026 (client answers in sub-folios):** a sub-folio that asks the client something owns that exchange (5.7.4). A draft sent from someone's own mail is marked sent (`markDraftSent`), not left awaiting approval beside a note (5.7.3). Sending a question can set the folio waiting on the client (`waiting_on: "client"`, status Waiting), and the client's answer clears it and reopens the folio, even from Done. A reply that names no folio address finds its folio by its thread or a `[fol-…]` subject tag (8.1.3).
 >
 > **Changes on 24 November 2026 (email):** an email in `comms/` is a short **record** (`*.email.json`: headers, what the sender wrote without quoted history and signatures, a summary, its attachments), and **the email itself is in `sources/email/`**, with each attachment kept once as a file in `attachments/<email>/` and replaced inside the email by a pointer to it (8.1). The conversation stays small enough to read whole however long a thread or large an attachment. A summary says who wrote it: the person or agent who filed the email, or the host's model (8.1.1). An email can be filed from its fields (`folio.addEmail`) by tools that read mail through an API rather than as messages (8.1.2). Emails filed earlier, as an `.eml` in `comms/`, are still read.
@@ -477,7 +479,11 @@ A folio's **status** is, after its title, the most important thing about it. It 
 | `completed` | Completed | The agreed outcome is delivered; records remain accessible. |
 | `archived` | Archived (hidden unless asked) | Retained for history and reference, with conspicuous read-only defaults. |
 
-A folio may use a status of its own (a lowercase word such as `blocked-on-legal`); validation warns, and boards show it as an extra column. A folio can be reopened. Closing or archiving a folio must not discard histories, feedback, or artifacts. Moving it between top-level folders is an intentional administrative action involving a fresh permission assessment. `folio.setStatus(status)` changes it; hosts may keep a disposable index of titles and statuses (12.3) and are told of every change through `onManifest`.
+A folio may use a status of its own (a lowercase word such as `blocked-on-legal`); validation warns, and boards show it as an extra column.
+
+A folio may also have **no status**: `status` is absent from its `folio.json`. Such a folio is not work to be tracked. It has no board column (boards list it beside the columns, as they list folders), its readiness is `none`, and it is left out of counts of open work. It is otherwise a whole folio, with its conversation, files, CCs, email address and sharing, which suits a hierarchy of documentation or reference material. People **add or remove a status** at any time; hosts and the library take `"none"` (or an empty value) to mean removing it, and `none` is never written as a status. A folio created inside a folio with no status starts with none, unless a status is given; otherwise a sub-folio starts in `backlog`. Sending a client a question on such a folio sets only `waiting_on`, and their answer clears it (5.7.4); neither adds a status.
+
+A folio can be reopened. Closing or archiving a folio must not discard histories, feedback, or artifacts. Moving it between top-level folders is an intentional administrative action involving a fresh permission assessment. `folio.setStatus(status)` changes it; hosts may keep a disposable index of titles and statuses (12.3) and are told of every change through `onManifest`.
 
 ### 4.4 Duplicate, move, export, and import
 
@@ -513,7 +519,7 @@ The fields that matter for tracking work all live in `folio.json`:
 |---|---|
 | `id`, `title`, `summary` | Identity and what it is. The folder name follows the title and may change; the id does not. |
 | `type` | Why it exists. Suggested: `project`, `action`, `ticket`, `request`, `support`, `bug`, `feature`, `review`, `investigation`, `epic`. Others are allowed (a lowercase word; validation warns), except `task`, which is refused: in Folio a task is a platform run (5.8). Something someone has to do (an action item; what other tools call a task or a to-do) is an **`action`**, and imports map those tools' tasks, cards and to-dos to it. |
-| `status` | Its column on the board (4.3). |
+| `status` | Its column on the board (4.3); absent when the folio has no status. |
 | `tags` | Free-form words for grouping and filtering. |
 | `owner`, `target_date` | Who is responsible (an email or a name) and when it is due (`YYYY-MM-DD`). |
 | `outcome`, `resolution` | What a good result looks like; why it ended (`completed`, `duplicate`, `declined`, `cannot_reproduce`, `superseded`, `cancelled`, or custom). |
@@ -546,6 +552,7 @@ Folio adopts the useful concepts of dependency-aware trackers such as Beads, wit
 | `waiting` | `waiting_on` is set, or status `waiting` or `review`. |
 | `ready` | Status `backlog` or `planned`, with nothing blocking it: someone could usefully start it now. |
 | `active` | Any other status (normally `active`). |
+| `none` | No status (4.3): not tracked as work. Checked first. |
 
 The **Ready** view lists the folios inside a folio that are ready, each with its reason.
 
@@ -1151,7 +1158,7 @@ Recommended labels are **Folders**, **Folios**, and **Connections**. Within a fo
 
 ### 13.1.1 Folder board
 
-A folder opens as a **board**, like a kanban board: every folio inside it (at any depth) is a card in the column of its status (4.3). A card shows the title, summary, where it sits below the folder, tags, target date and owner (all from `folio.json`). Dragging a card to another column changes the folio's status in its `folio.json`; dropping files on a card adds them to that folio; each column can add a new folio with that status. Icons and list views remain available, and archived folios are shown on request.
+A folder opens as a **board**, like a kanban board: every folio inside it (at any depth) is a card in the column of its status (4.3); folios with no status are listed beside the columns, like folders. A card shows the title, summary, where it sits below the folder, tags, target date and owner (all from `folio.json`). Dragging a card to another column changes the folio's status in its `folio.json`; dropping files on a card adds them to that folio; each column can add a new folio with that status. Icons and list views remain available, and archived folios are shown on request.
 
 ### 13.2 Folio overview
 
