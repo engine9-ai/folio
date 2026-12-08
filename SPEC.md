@@ -3,6 +3,8 @@
 
 > **Status.** This is the working specification as finalised in the 2 November 2026 product conversation. It supersedes the earlier draft. It remains a living document: where a decision here conflicts with an earlier idea, this document wins. Scope for the first release is in [section 19](#19-version-1-scope-and-deferred-work).
 >
+> **Changes on 8 December 2026 (checklists are sub-folios):** checklists are retired (5.9). Each thing to tick off is a sub-folio, usually of type `action`; ticking it is its status (`completed`; unticked is `backlog`, or `active` when reopened). Adding to a checklist is refused with a pointer to sub-folios. Older README checklists are turned into sub-folios with `checklistToFolios`. A sub-folio inherits who can open its folio.
+>
 > **Changes on 8 December 2026 (no status):** a folio may have **no status** (4.3). It is not on a board and is not counted as work: its readiness is `none`, and it is shown much like a folder that has a conversation, files and sharing. Folio has no separate concept for this (no type, no "tracking"): the status is simply absent from `folio.json`, and people add or remove one. A folio created inside one with no status starts with none. Waiting on the client and the client's answer change only `waiting_on` on such a folio.
 >
 > **Changes on 1 December 2026 (client answers in sub-folios):** a sub-folio that asks the client something owns that exchange (5.7.4). A draft sent from someone's own mail is marked sent (`markDraftSent`), not left awaiting approval beside a note (5.7.3). Sending a question can set the folio waiting on the client (`waiting_on: "client"`, status Waiting), and the client's answer clears it and reopens the folio, even from Done. A reply that names no folio address finds its folio by its thread or a `[fol-…]` subject tag (8.1.3).
@@ -670,7 +672,7 @@ question is sent from it, the answer comes back to it (8.1.3), and its status sa
 
 #### 5.7.2 What a client may see
 
-A host may let a client open a folio (a "client view"). What a client sees is the **client thread and nothing else**: the messages sent to them and the ones that came from their side, in time order, with the attachments of the messages sent to them. Never the team's notes, agents' reports, status updates that were not sent to them, the team's CC list, notes, data summaries, tasks, the checklist or the folio's history.
+A host may let a client open a folio (a "client view"). What a client sees is the **client thread and nothing else**: the messages sent to them and the ones that came from their side, in time order, with the attachments of the messages sent to them. Never the team's notes, agents' reports, status updates that were not sent to them, the team's CC list, notes, data summaries, tasks or the folio's history.
 
 - `folio.clientComms()` returns exactly that, shaped for a client page (`{ path, at, kind, direction, from, to, subject, text, attachments }`), with emails cleaned of quoted history, signatures and legal notices (`cleanEmailText`). Hosts build client pages from it and from nothing broader. Messages sent to the client carry their author's name (`from`, `staffName`): the client sees who on the team wrote, never their address.
 - **Kept from the client.** Some messages the thread rule would show must not be: an email from a third party, a message sent to the wrong folio. `comms/hidden.json` (`{ "paths": [...], "changes": [...] }`) lists the paths in `comms/` kept from the client; `folio.hideFromClient(path, hidden)` changes it. Readers mark those items `hidden_from_client`; they are left out of the client's view and of the client thread's timing, and the team still sees them.
@@ -679,14 +681,13 @@ A host may let a client open a folio (a "client view"). What a client sees is th
 
 Some of the work in a folio is done by **tasks**: standard, well-defined runs on an execution platform, started by an agent or a person while working the folio. Folio's task is **engine9's task**, copied rather than reinvented (the engine9 Task API and its skills, `engine9-ai/skills` `e9-tasks-api` and `e9-dev-tasks`, are the authority for what a task is). "Task" is used loosely in many tools; here it means only this.
 
-**Tasks are hard-defined, never a to-do list.** A task exists only where a platform defines it and runs it. It is not a reminder, a checklist item, a human to-do ("get the groceries", "call the client", "review the copy") or open-ended work ("research this"), even when it is small, and even when a script or agent will do it. If it has no platform definition (a worker path and method, or a flow) to schedule, no run id to look up and no state the platform reports, it is not a task.
+**Tasks are hard-defined, never a to-do list.** A task exists only where a platform defines it and runs it. It is not a reminder, a human to-do ("get the groceries", "call the client", "review the copy") or open-ended work ("research this"), even when it is small, and even when a script or agent will do it. If it has no platform definition (a worker path and method, or a flow) to schedule, no run id to look up and no state the platform reports, it is not a task.
 
-**Anything else to be tracked within a folio is a sub-folio** (5): a folio inside the folio, with a type such as `action` (something someone has to do), `request` or `bug`, or none; a status on the board, an owner, blockers, its own conversation and readiness. A quick list of small things to tick off is the folio's **checklist** (5.9). To keep the word unambiguous, Folio uses "task" for nothing else: `task` is not a folio type (5.1), and what other tools call tasks (Asana tasks, Trello cards, to-dos) are imported as `action` folios. When in doubt, make a sub-folio.
+**Anything else to be tracked within a folio is a sub-folio** (5): a folio inside the folio, with a type such as `action` (something someone has to do), `request` or `bug`, or none; a status on the board, an owner, blockers, its own conversation and readiness. Small things to tick off are sub-folios too: ticking one off is marking it `completed` (5.9). To keep the word unambiguous, Folio uses "task" for nothing else: `task` is not a folio type (5.1), and what other tools call tasks (Asana tasks, Trello cards, to-dos) are imported as `action` folios. When in doubt, make a sub-folio.
 
 | Use | For |
 |---|---|
-| A **checklist item** (5.9) | A small thing to tick off: one line, done or not, nothing else |
-| A **sub-folio** (often type `action`) | Work people or agents do and track: anything with an owner, a date, a blocker or a conversation; follow-ups, research, reviews |
+| A **sub-folio** (often type `action`) | Work people or agents do and track, however small: a thing to tick off, anything with an owner, a date, a blocker or a conversation; follow-ups, research, reviews |
 | A **task** (`tasks/`) | A run of a defined worker method or flow on an execution platform, started and finished there |
 
 A task has:
@@ -756,27 +757,24 @@ Other optional fields: `summary`, `description`, `tracking_code` (engine9's flow
 
 Whether a task should itself be a folio (with its own conversation and sharing) is left open (17); the folder per task keeps that possible.
 
-### 5.9 Checklist: quick things to tick off
+### 5.9 Checklists are sub-folios
 
-Some folios need a short list of small things to tick off ("Confirm the launch date", "Send the DNS request") that do not each deserve a folio. That is the folio's **checklist**: ordinary Markdown checkboxes under a `Checklist` heading in its `README.md`.
+Folio has no checklists. A list of things to tick off ("Confirm the launch date", "Send the DNS request") is a set of **sub-folios**, one per item, usually of type `action`. A one-line item costs a folio title and nothing more, and has room to grow: a description, an owner, a date, a blocker, a conversation, files. Lists of checkboxes kept elsewhere soon needed exactly that.
+
+- **Ticking an item is its status.** Done is `completed` (with `resolution: completed`); not done is any open status: a new one starts in `backlog` (4.3), and unticking a completed one makes it `active`. Hosts may show a checkbox beside each folio inside a folio for this.
+- **Sharing comes with it.** A sub-folio is a folder inside its folio, so whoever can open the folio can open it (access flows down; 3.1.1, 11.2), unless it is restricted on purpose.
+- **Adding to a checklist is refused**, with a message saying to make sub-folios instead (`CHECKLISTS_RETIRED`; over MCP, `update_checklist` answers with it).
+
+Older folios may still carry a checklist: Markdown checkboxes under a `Checklist` heading in `README.md`.
 
 ```markdown
 ## Checklist
 
 - [x] Confirm launch date with Tim
 - [ ] Send DNS change request
-- [ ] Check redirects after cutover
 ```
 
-It is deliberately simple and quick:
-
-- **An item is one line of text, done or not.** No owners, dates, nesting, blockers, comments or history. Anything that needs one of those is a **sub-folio** (usually type `action`), and any item can be turned into one ("Make Folio": the item becomes a folio inside this one, with its text as the title, and leaves the checklist).
-- **It changes nothing else.** Ticking an item does not post to the conversation, change the folio's status or readiness, or add to its change history (5.4). People mark the folio completed (4.3).
-- **At most 50 items**, each at most 300 characters. A longer list is work broken down into folios.
-- **Plain files.** The checklist is part of `README.md`, so it reads and edits in any Markdown editor and travels with the folio. Only the lines that are items (`- [ ]`, `- [x]`, also `*` or `+`) in the first section headed `Checklist` (any heading level, up to the next heading of the same or higher level; not inside code fences) are the checklist. Items are numbered from 1 in order; other lines in the section and the rest of the README are left alone. Adding to a folio with no checklist adds a `## Checklist` section at the end of its README.
-- Text is scrubbed of card numbers and credentials like everything else (3.7).
-
-The library reads it with `folio.checklist()` (`{ items: [{ n, done, text }], done, total }`) and changes it with `folio.editChecklist({ add, check, uncheck, remove, rename })` (items by number, by text, or `{ n, expect }` so a checklist changed meanwhile is not ticked in the wrong place) and `folio.checklistItemToFolio(item)`. Hosts are told the counts (`onChecklist`) to show "2/3" on the folio's card. Over MCP: `get_checklist` and `update_checklist`.
+The library reads one with `folio.checklist()` (`{ items: [{ n, done, text }], done, total }`; items are the `- [ ]`/`- [x]` lines, also `*` or `+`, in the first section headed `Checklist`, outside code fences), and `folio.checklistToFolios({ type: 'action' })` turns it into sub-folios in order: each item's text is the title, ticked items are `completed` and the rest `backlog`, an item a sub-folio already has as its title is not made twice, and the checklist leaves the README (the rest of it is untouched). `folio.checklistItemToFolio(item)` does it for one item. `folio.overview()` lists an unconverted checklist as `legacy_checklist`.
 
 ---
 
@@ -1275,7 +1273,6 @@ The following choices are intentionally left flexible, provided the foundational
 - **What search experience is offered.** Search can improve considerably without becoming authoritative storage.
 - **Whether folios later support templates or reusable practices.** Templates should produce ordinary folio folders, not introduce invisible state or mandatory infrastructure.
 - **Whether tasks become folios.** Each task has its own folder in `tasks/` (5.8) so it could later gain a conversation, sharing or folios of its own without moving.
-- **How far checklists go.** The checklist (5.9) stays a lower-level convenience subordinate to the folio's outcome; anything richer is a sub-folio.
 
 These are areas for product evolution, not reasons to weaken the core folder model.
 
@@ -1300,7 +1297,7 @@ A successful folio stands on its own. The hosted application provides a pleasant
 - A browser workspace laid out like a Finder window: folio list, the folio's folder, the folios inside it as a board or list (with readiness, type and tags), Quick Look, repositories, files, sharing.
 - Drag and drop, paste and upload into a folio, filed by the library's routing rule (8.6): text saved as Markdown, HTML or plain text by detection, with the type chosen before or changed after; Asana, Trello and Folio-list exports imported as folios (4.4.1).
 - Email forwarding to a folio's intake address (8.1).
-- The checklist (5.9): Markdown checkboxes in the README, ticked on the folio's page, counted on its card.
+- Things to tick off as sub-folios (5.9): a checkbox beside each folio inside a folio marks it Completed; old README checklists are turned into sub-folios.
 - Tasks (5.8): engine9-style task records in `tasks/`, kept by agents over MCP (`add_task`, `update_task`, `list_tasks`, `get_task`) and the library, shown on the folio's page.
 
 ### Deferred, and what will be needed

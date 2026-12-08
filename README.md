@@ -26,7 +26,7 @@ node bin/folio.js import ./my-folio asana-export.json     # Asana / Trello / { f
 node bin/folio.js retype ./my-folio notes/2026-11-09-kickoff.txt markdown
 node bin/folio.js ready ./my-folio        # what could someone start now?
 node bin/folio.js validate ./my-folio     # broken references, loops, secrets, unattested edits
-node bin/folio.js checklist ./my-folio --add "Send DNS change"   # README checkboxes; --check 1, --remove 1
+node bin/folio.js checklist ./my-folio --to-folios   # an old README checklist becomes sub-folios
 node bin/folio.js task add ./my-folio --env engine9/acme --path @engine9/plugins/e9workers:EchoWorker --method echo --within 30
 node bin/folio.js task set ./my-folio echo-echoworker --state COMPLETED --records 1   # bring the record up to date
 node bin/folio.js task list ./my-folio    # tasks run elsewhere, with state and whether they are overdue
@@ -68,10 +68,10 @@ await folio.clientThread();  // { waiting: 'us' | 'client', since, first_reply, 
 await folio.receive({ channel: 'slack', address: '#acme-support' }, 'On it', { ref: 'ts-1' }); // a reply, credited to the CC
 await folio.emails();      // filed emails: headers, readable body text
 
-// The checklist: Markdown checkboxes under "## Checklist" in README.md (SPEC 5.9). Small things only.
-await folio.editChecklist({ add: ['Confirm launch date', 'Send DNS change'], check: [1] });   // by number or text
-await folio.checklist();                        // { items: [{ n, done, text }], done: 1, total: 2 }
-await folio.checklistItemToFolio('Send DNS change', { actor });   // too big for a checklist: a folio inside this one
+// No checklists (SPEC 5.9): each thing to tick off is a sub-folio; ticking it is status "completed".
+await folio.createChild({ title: 'Send DNS change', type: 'action' }, { actor });
+await folio.checklistToFolios({ type: 'action', actor });   // an old README checklist: ticked -> completed, the rest backlog
+await folio.editChecklist({ add: ['x'] });                  // refused: CHECKLISTS_RETIRED says to use sub-folios
 
 // Tasks: well-defined work run on a platform such as engine9 (SPEC 5.8); the folio keeps a copy.
 const task = await folio.addTask({ title: 'Create database', environment: 'engine9/acme',

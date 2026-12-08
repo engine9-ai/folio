@@ -15,7 +15,7 @@ import { COMMS_DIR, clientThread, isEmailPath, isEmailRecordPath, postMessage, r
 import { cleanSubject, discardDraft, editDraft, listDrafts, readDraft, splitSubject, writeDraft } from './drafts.js';
 import { emptyTrash, listTrash, moveToTrash, restoreFromTrash } from './trash.js';
 import { TASKS_DIR, TASK_FILE, TASK_OUTPUT_FILE, applyTaskUpdate, createTaskRecord, environmentLabel, isTaskId, isTerminalState, taskDirName, taskOutputText, taskStateLabel, taskSummary, taskTarget } from './tasks.js';
-import { CHECKLIST_FILE, checklistCounts, editChecklistText, findItem, parseChecklist } from './checklist.js';
+import { CHECKLIST_FILE, CHECKLISTS_RETIRED, checklistItemStatus, findItem, norm, parseChecklist, removeChecklistItems } from './checklist.js';
 import { CC_AUDIENCES, MAX_CC, ccAudience, ccAuthor, ccKey, findCc, normalizeCc, parseCc } from './cc.js';
 
 const json = (o) => JSON.stringify(o, null, 2) + '\n';
@@ -83,6 +83,9 @@ function diff(before, after) {
 }
 
 /** A folder name for a new folio inside this one, from its title; never one of Folio's own folders. */
+/** A checklist item as a sub-folio: its text is the title; ticked is Completed, not ticked is Backlog. */
+const itemFields = (item, fields) => ({ title: item.text, status: checklistItemStatus(item.done), ...(item.done ? { resolution: 'completed' } : {}), ...fields });
+
 function childDirName(title) {
   const base = slugify(String(title || ''), 50) || 'folio';
   return canHoldFolio(base) ? base : `${base}-folio`;
@@ -99,9 +102,8 @@ export class Folio {
    * @param onChild     called with { id, dir, manifest } after a folio is created inside this one (hosts register it).
    * @param onMessage   called with each new message after it is written to comms/ ({ path, kind, at, author, text, ... };
    *                    for an email also { subject, from, to }). Hosts use it to pass messages on to the folio's CCs.
-   * @param onChecklist called with the checklist's counts ({ done, total }, or null) after it changes (hosts show them on cards).
    */
-  constructor(fs, { now = () => new Date().toISOString(), hold = null, nested = [], onManifest = null, onChild = null, onMessage = null, onChecklist = null } = {}) {
+  constructor(fs, { now = () => new Date().toISOString(), hold = null, nested = [], onManifest = null, onChild = null, onMessage = null } = {}) {
     this.root = fs;
     this.nested = Array.isArray(nested) ? nested.map((d) => normalizePath(d)) : [];
     this.fs = this.nested.length ? new ExcludingFs(fs, this.nested) : fs;
@@ -110,7 +112,6 @@ export class Folio {
     this.onManifest = onManifest;
     this.onChild = onChild;
     this.onMessage = onMessage;
-    this.onChecklist = onChecklist;
   }
 
   /** Create a minimal folio: folio.json + README.md. Fails if one already exists here. */
@@ -754,51 +755,73 @@ export class Folio {
     return { ...r, cc: ccKey(hit) };
   }
 
-  // ---- the checklist: Markdown checkboxes in README.md (checklist.js, spec 5.9) ----
+  // ---- checklists, retired: each item is a sub-folio (checklist.js, spec 5.9) ----
 
-  /** The folio's checklist: { items: [{ n, done, text }], done, total }. Empty when the README has none. */
+  /**
+   * The checklist an older folio's README still carries: { items: [{ n, done, text }], done, total }. Empty when it
+   * has none. Read only, to turn it into sub-folios (checklistToFolios).
+   */
   async checklist() {
     const cur = await this.fs.read(CHECKLIST_FILE);
     const items = parseChecklist(cur?.text || '').items.map(({ n, done, text }) => ({ n, done, text }));
     return { items, done: items.filter((i) => i.done).length, total: items.length, etag: cur?.etag ?? null };
   }
 
-  /**
-   * Change the checklist in one go: { add: [text], check: [ref], uncheck: [ref], remove: [ref], rename: [{ item, text }] },
-   * where ref is an item's number, its text, or { n, expect } (expect: its text as last seen). Only README.md's
-   * Checklist section changes; nothing is posted and status is untouched. A change made meanwhile by someone else
-   * is merged (the edit is applied again to the new README) unless `ifMatch` was given. Returns { items, done, total }.
-   */
-  async editChecklist(changes = {}, { ifMatch } = {}) {
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const cur = await this.fs.read(CHECKLIST_FILE);
-      if (!cur) throw new NotFoundError(CHECKLIST_FILE);
-      const { text, items, changed } = editChecklistText(cur.text, changes);
-      const out = { items, done: items.filter((i) => i.done).length, total: items.length };
-      if (!changed) return out;
-      try {
-        await this.fs.write(CHECKLIST_FILE, text, { ifMatch: ifMatch ?? cur.etag });
-      } catch (e) {
-        if (e instanceof ConflictError && !ifMatch && attempt < 2) continue;
-        throw e;
-      }
-      if (this.onChecklist) await this.onChecklist(checklistCounts(text));
-      return out;
-    }
-    throw new ConflictError(CHECKLIST_FILE);
+  /** Checklists are retired: always refused, with what to do instead (a sub-folio per item). */
+  async editChecklist() {
+    throw new ValidationError(CHECKLISTS_RETIRED);
   }
 
   /**
-   * Turn a checklist item into a folio inside this one (when it needs an owner, a date, a conversation...): the
-   * folio is created with the item's text as its title (and `fields`), and the item leaves the checklist.
-   * Returns what createChild returns.
+   * Turn one item of an old checklist into a folio inside this one (its text as the title, plus `fields`); the item
+   * leaves the checklist. Ticked is Completed, not ticked is Backlog. Returns what createChild returns.
    */
   async checklistItemToFolio(ref, { actor = defaultActor, via = 'folio-lib', ...fields } = {}) {
     const cur = await this.fs.read(CHECKLIST_FILE);
     const item = findItem(parseChecklist(cur?.text || '').items, ref);
-    const child = await this.createChild({ title: item.text, ...(item.done ? { status: 'completed', resolution: 'completed' } : {}), ...fields }, { actor, via });
-    await this.editChecklist({ remove: [{ n: item.n, expect: item.text }] });
+    const child = await this.createChild(itemFields(item, fields), { actor, via });
+    await this.#dropChecklistItems([{ n: item.n, expect: item.text }]);
     return child;
+  }
+
+  /**
+   * Turn the whole of an old checklist into folios inside this one, in order: each item's text is the title, ticked
+   * items are Completed (resolution completed) and the rest Backlog, with `fields` (e.g. type: 'action') on each.
+   * An item whose title a folio inside this one already has is not made twice; it just leaves the checklist. The
+   * Checklist section then leaves the README. Returns { created: [{ id, dir, title, status }], existing: [titles] }.
+   */
+  async checklistToFolios({ actor = defaultActor, via = 'folio-lib', ...fields } = {}) {
+    const { items } = await this.checklist();
+    const out = { created: [], existing: [] };
+    if (!items.length) return out;
+    const have = new Set((await this.children()).map((c) => norm(c.title)));
+    for (const item of items) {
+      if (have.has(norm(item.text))) {
+        out.existing.push(item.text);
+        continue;
+      }
+      const c = await this.createChild(itemFields(item, fields), { actor, via });
+      have.add(norm(item.text));
+      out.created.push({ id: c.id, dir: c.dir, title: c.manifest.title, status: c.manifest.status });
+    }
+    await this.#dropChecklistItems();
+    return out;
+  }
+
+  /** Take checklist items (all when `refs` is omitted) out of README.md, merging an edit made meanwhile. */
+  async #dropChecklistItems(refs) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const cur = await this.fs.read(CHECKLIST_FILE);
+      if (!cur) return;
+      const { text } = removeChecklistItems(cur.text, refs);
+      if (text === cur.text) return;
+      try {
+        await this.fs.write(CHECKLIST_FILE, text, { ifMatch: cur.etag });
+        return;
+      } catch (e) {
+        if (!(e instanceof ConflictError) || attempt === 2) throw e;
+      }
+    }
   }
 
   // ---- tasks: well-defined work run elsewhere (tasks.js, spec 5.8) ----------------
@@ -1204,7 +1227,7 @@ export class Folio {
 
   /**
    * The folio at a glance: its manifest and readiness, the folios inside it by state, those ready to start,
-   * tags in use, repositories, connections, contacts, its checklist, and its tasks (counts and the latest ten).
+   * tags in use, repositories, connections, contacts, an old checklist if it still has one, and its tasks (counts and the latest ten).
    */
   async overview({ statusOf } = {}) {
     const [{ manifest }, kids, taskList, list] = await Promise.all([this.manifest(), this.children({ statusOf }), this.tasks(), this.checklist()]);
@@ -1221,7 +1244,8 @@ export class Folio {
       cc: (manifest.cc || []).map((c) => ({ ...c, audience: ccAudience(c), key: ccKey(c), integration_state: 'reference_only' })),
       connections: (manifest.connections || []).map((c) => ({ ...c, integration_state: 'reference_only' })),
       contacts: (manifest.contacts || []).map((c) => ({ ...c })),
-      checklist: { done: list.done, total: list.total, items: list.items },
+      // An old checklist not yet turned into sub-folios (checklistToFolios).
+      ...(list.total ? { legacy_checklist: { done: list.done, total: list.total, items: list.items } } : {}),
       tasks: { total: taskList.length, open: taskList.filter((t) => !t.done).length, overdue: taskList.filter((t) => t.overdue).length, recent: taskList.slice(-10) },
     };
   }

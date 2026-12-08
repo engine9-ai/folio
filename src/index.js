@@ -4,7 +4,7 @@ export { EMAIL_SOURCES, findForwardedOriginal, EMAIL_TEXT_CHARS, INTAKE_AS, INTA
 export { TEXT_FORMATS, detectTextFormat, htmlToText, textFormatOf, titleOfText } from './text-format.js';
 export { IMPORTERS, IMPORT_FORMATS, MAX_IMPORT_ITEMS, detectImport, parseJsonText, planImport } from './import.js';
 export { CC_AUDIENCES, CC_AUDIENCE_LABELS, CC_CHANNELS, CC_CHANNEL_LABELS, CC_KINDS, MAX_CC, authorChannel, ccAudience, ccAuthor, ccChannelLabel, ccKey, findCc, normalizeCc, parseCc, validateCc } from './cc.js';
-export { CHECKLIST_FILE, CHECKLIST_HEADING, MAX_CHECKLIST_ITEMS, checklistCounts, editChecklistText, parseChecklist } from './checklist.js';
+export { CHECKLIST_FILE, CHECKLIST_HEADING, CHECKLISTS_RETIRED, checklistCounts, checklistItemStatus, parseChecklist, removeChecklistItems } from './checklist.js';
 export {
   MAX_TASK_OUTPUT,
   TASKS_DIR,

@@ -168,12 +168,16 @@ async function fresh(name) {
     outcome: 'Acme has a working engine9 account with its plugins installed and a first nightly sync completed.',
     owner: 'sam@example.com',
     tags: ['onboarding'],
-    readme: "# Spin up client Acme\n\nSet up Acme's engine9 account so their team can start using it on Monday.\n\nThe work is done by tasks run on **engine9/acme** (`https://data.engine9.ai`, account `acme`). Each task is recorded in `tasks/`; its logs stay on engine9 and are found again with the run ids in its `task.json`.\n\n## Checklist\n\n- [x] Confirm the go-live date with Acme\n- [ ] Send Acme the sign-in link\n- [ ] Book the training call\n",
+    readme: "# Spin up client Acme\n\nSet up Acme's engine9 account so their team can start using it on Monday.\n\nThe work is done by tasks run on **engine9/acme** (`https://data.engine9.ai`, account `acme`). Each task is recorded in `tasks/`; its logs stay on engine9 and are found again with the run ids in its `task.json`. The steps for people are the folios inside this one.\n",
     now,
     actor: sam,
   });
   const folio = await Folio.open(fs, { now });
   await folio.updateManifest({ connections: [{ type: 'engine9', alias: 'acme', account_id: 'acme', base_url: 'https://data.engine9.ai', purpose: "Where this folio's tasks run" }] }, { actor: sam });
+  // Steps for people are sub-folios: ticking one off is Completed.
+  await folio.createChild({ title: 'Confirm the go-live date with Acme', type: 'action', status: 'completed', resolution: 'completed' }, { actor: sam });
+  await folio.createChild({ title: 'Send Acme the sign-in link', type: 'action' }, { actor: sam });
+  await folio.createChild({ title: 'Book the training call', type: 'action' }, { actor: sam });
   await fs.write('AGENTS.md', '# Working on this folio\n\n- Tasks run on engine9/acme (connection `acme` in folio.json). Connect to the engine9 MCP server or Task API for that account; this folio holds no credentials.\n- Before starting a task, check `tasks/` for one already recorded: do not start the same work twice.\n- Record each task as you initiate it (definition, options, flow_run_id and task_run_ids), poll engine9 until it finishes, then update the record with its state, records count and a short result. Keep only small output here.\n- When every task is completed, post an update and move the folio to review.\n');
   tick(5);
   const db = await folio.addTask({

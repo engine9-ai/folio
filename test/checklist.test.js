@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ConflictError, Folio, MemoryFs, ValidationError, checklistCounts, editChecklistText, parseChecklist } from '../src/index.js';
+import { CHECKLISTS_RETIRED, Folio, MemoryFs, ValidationError, checklistCounts, checklistItemStatus, parseChecklist, removeChecklistItems } from '../src/index.js';
 
 const now = () => '2026-11-11T12:00:00.000Z';
-const make = async (readme) => {
+const make = async (readme, fields = {}) => {
   const fs = new MemoryFs();
-  const folio = await Folio.init(fs, { title: 'Launch', now, ...(readme ? { readme } : {}) });
+  const folio = await Folio.init(fs, { title: 'Launch', now, ...(readme ? { readme } : {}), ...fields });
   return { fs, folio };
 };
 
@@ -17,7 +17,6 @@ Why this exists.
 
 - [x] Confirm launch date with Tim
 - [ ] Send DNS change request
-Some note in the section stays put.
 * [ ] Check redirects after cutover
 
 ## Notes
@@ -29,64 +28,75 @@ Some note in the section stays put.
 \`\`\`
 `;
 
-test('the checklist is the Markdown checkboxes under a Checklist heading, nothing else', () => {
+test('an old checklist is still read: the Markdown checkboxes under a Checklist heading, nothing else', () => {
   const { items } = parseChecklist(README);
   assert.deepEqual(items.map((i) => [i.n, i.done, i.text]), [[1, true, 'Confirm launch date with Tim'], [2, false, 'Send DNS change request'], [3, false, 'Check redirects after cutover']]);
   assert.deepEqual(checklistCounts(README), { done: 1, total: 3 });
   assert.equal(checklistCounts('# x\n\n- [ ] no heading\n'), null);
 });
 
-test('edits touch only the checklist lines; refs are numbers, text, or { n, expect }', () => {
-  const r = editChecklistText(README, { check: [2], uncheck: ['confirm launch date with tim'], rename: [{ item: 3, text: 'Check  redirects\nafter cutover (all)' }], add: ['Tell support'] });
-  assert.equal(r.changed, 4);
-  assert.deepEqual(r.items.map((i) => [i.done, i.text]), [[false, 'Confirm launch date with Tim'], [true, 'Send DNS change request'], [false, 'Check redirects after cutover (all)'], [false, 'Tell support']]);
-  assert.match(r.text, /\* \[ \] Check redirects after cutover \(all\)\n- \[ \] Tell support\n\n## Notes/);
-  assert.match(r.text, /Some note in the section stays put\./);
-  assert.ok(r.text.endsWith('- [ ] inside a code fence\n```\n'));
-  // Removing uses the list as it was; a stale ref is refused.
-  assert.deepEqual(editChecklistText(README, { remove: [1, 3] }).items.map((i) => i.text), ['Send DNS change request']);
-  assert.throws(() => editChecklistText(README, { check: [{ n: 2, expect: 'Something else' }] }), /checklist changed/);
-  assert.throws(() => editChecklistText(README, { check: [9] }), /no item 9/);
-  assert.throws(() => editChecklistText(README, { add: ['x'.repeat(301)] }), /sub-folio/);
-  assert.throws(() => editChecklistText(README, { add: Array.from({ length: 48 }, (_, i) => `item ${i}`) }), /at most 50/);
-  // Nothing to change: the same text.
-  assert.equal(editChecklistText(README, { check: [1] }).changed, 0);
+test('a ticked box is Completed, an unticked one Backlog', () => {
+  assert.equal(checklistItemStatus(true), 'completed');
+  assert.equal(checklistItemStatus(false), 'backlog');
 });
 
-test('a folio gets a checklist by adding to it; the host hears the counts; items can become sub-folios', async () => {
-  const { folio, fs } = await make();
-  const heard = [];
-  folio.onChecklist = (c) => heard.push(c);
-  assert.deepEqual((await folio.checklist()).items, []);
-  await folio.editChecklist({ add: ['Confirm launch date', 'Send DNS change'] });
+test('removing the items takes the section with them, and leaves the rest of the README alone', () => {
+  const all = removeChecklistItems(README).text;
+  assert.equal(all, README.replace(/## Checklist\n\n- \[x\][^]*?cutover\n\n/, ''));
+  assert.match(all, /Why this exists\.\n\n## Notes/);
+  assert.match(all, /```\n## Checklist\n- \[ \] inside a code fence\n```\n$/);
+  // Some items: the heading stays.
+  assert.deepEqual(parseChecklist(removeChecklistItems(README, [1, 3]).text).items.map((i) => i.text), ['Send DNS change request']);
+  // Other lines in the section: the heading stays for them.
+  const withNote = README.replace('* [ ] Check', 'A note that stays.\n* [ ] Check');
+  const kept = removeChecklistItems(withNote).text;
+  assert.match(kept, /## Checklist\n\nA note that stays\.\n\n## Notes/);
+  // A checklist at the very end.
+  assert.equal(removeChecklistItems('# T\n\nBody.\n\n## Checklist\n\n- [ ] a\n').text, '# T\n\nBody.\n');
+  assert.equal(removeChecklistItems('# T\n').text, '# T\n');
+});
+
+test('adding to a checklist is refused, pointing at sub-folios', async () => {
+  const { folio } = await make();
+  await assert.rejects(folio.editChecklist({ add: ['Send DNS change'] }), (e) => e instanceof ValidationError && e.message === CHECKLISTS_RETIRED);
+  assert.match(CHECKLISTS_RETIRED, /sub-folio/);
+});
+
+test('an old checklist becomes sub-folios, in order, with their ticks as statuses', async () => {
+  const { folio, fs } = await make(README, { status: 'active' });
+  // One item someone already made a folio of is not made twice.
+  await folio.createChild({ title: 'Send DNS change request', status: 'active' });
+  const r = await folio.checklistToFolios({ type: 'action' });
+  assert.deepEqual(r.created.map((c) => [c.title, c.status]), [['Confirm launch date with Tim', 'completed'], ['Check redirects after cutover', 'backlog']]);
+  assert.deepEqual(r.existing, ['Send DNS change request']);
+  const kids = Object.fromEntries((await folio.children()).map((c) => [c.title, c]));
+  assert.equal(kids['Confirm launch date with Tim'].resolution, 'completed');
+  assert.equal(kids['Confirm launch date with Tim'].type, 'action');
+  assert.equal(kids['Check redirects after cutover'].status, 'backlog');
+  assert.equal(kids['Send DNS change request'].status, 'active');
+  // The checklist has left the README; the rest of it is as it was.
   const readme = (await fs.read('README.md')).text;
-  assert.match(readme, /^# Launch\n\n.*\n\n## Checklist\n\n- \[ \] Confirm launch date\n- \[ \] Send DNS change\n$/s);
-  let c = await folio.editChecklist({ check: ['Confirm launch date'] });
-  assert.deepEqual([c.done, c.total], [1, 2]);
-  assert.deepEqual(heard, [{ done: 0, total: 2 }, { done: 1, total: 2 }]);
-  // Nothing posted, nothing in folio.json's history.
-  assert.equal((await folio.comms()).length, 0);
-  assert.equal((await folio.history()).length, 1);
-  // Card numbers and credentials never get in.
-  await folio.editChecklist({ add: ['Card 4539 1488 0343 6467 for the test'] });
-  assert.ok(!(await fs.read('README.md')).text.includes('4539 1488'));
-
-  // Too much for a checklist: make it a folio inside this one.
-  const child = await folio.checklistItemToFolio('Send DNS change', { owner: 'robin@example.com' });
-  assert.equal(child.manifest.title, 'Send DNS change');
-  assert.equal(child.manifest.owner, 'robin@example.com');
-  const left = (await folio.checklist()).items.map((i) => i.text);
-  assert.equal(left.length, 2);
-  assert.equal(left[0], 'Confirm launch date');
+  assert.equal(parseChecklist(readme).found, false);
+  assert.match(readme, /^# Launch\n\nWhy this exists\.\n\n## Notes/);
+  assert.equal((await folio.checklist()).total, 0);
+  // Again: nothing to do.
+  assert.deepEqual(await folio.checklistToFolios(), { created: [], existing: [] });
   const o = await folio.overview();
-  assert.equal(o.checklist.total, 2);
-  assert.equal(o.folios.total, 1);
+  assert.equal(o.folios.total, 3);
+  assert.equal(o.legacy_checklist, undefined);
+});
 
-  // A stale etag is refused when given; otherwise a concurrent README edit is merged.
-  const { etag } = await folio.checklist();
-  await fs.write('README.md', (await fs.read('README.md')).text.replace('# Launch', '# Launch!'));
-  await assert.rejects(folio.editChecklist({ check: [2] }, { ifMatch: etag }), ConflictError);
-  await folio.editChecklist({ check: [2] });
-  assert.match((await fs.read('README.md')).text, /^# Launch!/);
-  await assert.rejects(folio.editChecklist({ add: [''] }), ValidationError);
+test('an unticked item in a folio with no status still becomes Backlog: its tick is its status', async () => {
+  const { folio } = await make('# Docs\n\n## Checklist\n- [ ] Write the intro\n', { status: null });
+  const r = await folio.checklistToFolios();
+  assert.deepEqual(r.created.map((c) => c.status), ['backlog']);
+});
+
+test('one item can become a sub-folio on its own', async () => {
+  const { folio } = await make(README);
+  assert.equal((await folio.overview()).legacy_checklist.total, 3);
+  const child = await folio.checklistItemToFolio('Send DNS change request', { owner: 'robin@example.com' });
+  assert.equal(child.manifest.owner, 'robin@example.com');
+  assert.equal(child.manifest.status, 'backlog');
+  assert.deepEqual((await folio.checklist()).items.map((i) => i.text), ['Confirm launch date with Tim', 'Check redirects after cutover']);
 });

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { Folio } from '../src/folio.js';
+import { CHECKLISTS_RETIRED } from '../src/checklist.js';
 import { LocalHold, NodeFs } from '../src/node-fs.js';
 import { mkdir, readFile, readdir, stat } from 'node:fs/promises';
 import { basename, join, relative } from 'node:path';
@@ -32,7 +33,7 @@ const USAGE = `folio: work with folio folders
   folio repo add <dir> <owner/name | url> [--purpose "..."] [--role primary]
   folio repo list <dir>
   folio search <dir> <text>
-  folio checklist <dir> [--add "text"] [--check N] [--uncheck N] [--remove N]   the README's checklist (SPEC 5.9)
+  folio checklist <dir> [--to-folios]   an old README checklist; --to-folios makes each item a sub-folio (SPEC 5.9)
   folio task list <dir>                                the folio's tasks: well-defined work run elsewhere (SPEC 5.8)
   folio task add <dir> --env engine9/acme (--path <plugin path> --method <m> | --flow <flow_id>) [--title ...]
       [--options '{"k":"v"}'] [--within <minutes>] [--flow-run <id>] [--task-run <id>] [--state PENDING]
@@ -148,11 +149,17 @@ async function main() {
   }
 
   if (cmd === 'checklist') {
-    const changes = {};
-    for (const k of ['add', 'check', 'uncheck', 'remove']) if (flags[k] !== undefined) changes[k] = [String(flags[k])];
-    const c = Object.keys(changes).length ? await folio.editChecklist(changes) : await folio.checklist();
+    // Checklists are retired: each item is a sub-folio. --to-folios turns an old README checklist into them.
+    if (flags.add !== undefined) throw new Error(CHECKLISTS_RETIRED);
+    if (flags['to-folios']) {
+      const r = await folio.checklistToFolios({ actor, type: 'action' });
+      for (const c of r.created) console.log(`${c.status.padEnd(10)} ${c.title}  (${c.dir})`);
+      for (const t of r.existing) console.log(`already a folio: ${t}`);
+      return out(`${r.created.length} sub-folio(s) made from the checklist`);
+    }
+    const c = await folio.checklist();
     for (const i of c.items) console.log(`${String(i.n).padStart(2)}. [${i.done ? 'x' : ' '}] ${i.text}`);
-    return out(c.total ? `${c.done}/${c.total} done` : 'No checklist yet. Add one with --add "text".');
+    return out(c.total ? `${c.done}/${c.total} done. Checklists are retired: run with --to-folios to make each item a sub-folio.` : 'No checklist. Things to do are sub-folios.');
   }
   if (cmd === 'task') {
     const [sub, ...a] = args;
