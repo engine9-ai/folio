@@ -7,6 +7,7 @@ import { validateFolio } from './validate.js';
 import { addItem, classify, createUnique, intakeChoices, keepAsSpec, slugify, writeIntakeRecord } from './intake.js';
 import { buildEmail, detachedFiles, parseEmail, parseEmailHeaders } from './email.js';
 import { scrubText } from './privacy.js';
+import { secureText } from './secure.js';
 import { ExcludingFs, canHoldFolio, nestedFolioDirs } from './nested.js';
 import { SubFs, normalizePath } from './fs.js';
 import { TEXT_FORMATS, textFormatOf } from './text-format.js';
@@ -989,6 +990,14 @@ export class Folio {
    */
   setEmailSummary(path, text, { actor = defaultActor, by = null, onlyIfMissing = false } = {}) {
     return setEmailSummary(this, path, text, { actor, by, onlyIfMissing });
+  }
+
+  /**
+   * Replace secret text in an email, a message, a note, README.md or CONTEXT.md with a reference to where it is
+   * stored now (secure.js). The host stores it first (`dryRun` checks the text is there); see GUIDE.md.
+   */
+  secureText(path, { texts, ref, dryRun = false, note = null } = {}) {
+    return secureText(this, path, { texts, ref, dryRun, note });
   }
 
   /** What add() would do with an item, without doing it. */

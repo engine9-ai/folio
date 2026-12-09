@@ -766,10 +766,13 @@ async function fileEmail(folio, item, c, { actor, via, record, day }) {
   return [{ kind: 'email', path, original: original.path, attachments: attachments.map((a) => a.path), email: headers, ...(original.copy === 'text' ? { privacy: { copy: true, removed, held: original.held } } : {}), summary: said }, ...extra];
 }
 
-const DROPPED_HEADERS = /^(content-type|content-transfer-encoding|content-disposition|mime-version|content-id)\s*:/i;
+const DROPPED_HEADERS = /^(content-type|content-transfer-encoding|content-disposition|mime-version|content-id|x-folio-copy)\s*:/i;
 
-/** The folio's copy of an email: original headers, the readable text scrubbed, and where everything went. */
-function emailCopy(raw, plan, held, placed) {
+/**
+ * The folio's copy of an email: original headers, the readable text scrubbed, and where everything went.
+ * `plan`: { removed, body, note? }; `note` is one more line for the footer (what else was taken out, say).
+ */
+export function emailCopy(raw, plan, held, placed) {
   const lines = rawHeaderBlock(raw).split(/\r?\n/);
   const kept = [];
   let dropping = false;
@@ -787,6 +790,7 @@ function emailCopy(raw, plan, held, placed) {
     '',
     '-- ',
     `Folio kept this text copy instead of the original${what ? `, without ${what}` : ''}. ${heldPhrase(held, 'The original')}.`,
+    ...(plan.note ? [plan.note] : []),
     ...(placed.length ? ['Attachments:', ...placed.map((a) => `  ${a.name}: ${a.path}`)] : []),
   ];
   const body = `${scrubText(plan.body).text}\n${footer.join('\n')}\n`;
