@@ -80,8 +80,10 @@ export function validateManifest(m) {
   }
   if (m.target_date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(String(m.target_date))) err('manifest_target_date', 'target_date must be YYYY-MM-DD');
   if (m.aliases !== undefined && (!Array.isArray(m.aliases) || m.aliases.some((t) => typeof t !== 'string'))) err('manifest_aliases', 'aliases must be an array of strings');
-  if (m.external !== undefined && (!m.external || typeof m.external !== 'object' || typeof m.external.source !== 'string' || typeof m.external.id !== 'string'))
-    err('manifest_external', 'external must be { source, id } naming where the folio was imported from');
+  // One { source, id }, or several after two imported folios were merged.
+  const badExternal = (e) => !e || typeof e !== 'object' || Array.isArray(e) || typeof e.source !== 'string' || typeof e.id !== 'string';
+  if (m.external !== undefined && (Array.isArray(m.external) ? !m.external.length || m.external.some(badExternal) : badExternal(m.external)))
+    err('manifest_external', 'external must be { source, id } naming where the folio was imported from, or a list of them');
   if (m.links !== undefined && (!Array.isArray(m.links) || m.links.some((l) => !l || typeof l !== 'object' || (typeof l.url !== 'string' && typeof l.path !== 'string')))) err('manifest_links', 'links must be an array of { url } or { path }');
   if (m.relationships !== undefined) {
     if (!Array.isArray(m.relationships)) err('manifest_relationships', 'relationships must be an array');

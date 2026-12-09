@@ -347,6 +347,19 @@ and other people the client serves are not the folio's business, even when a que
 unavoidable and acceptable; crop to what matters where it is easy, and do not screenshot to get around
 these rules.
 
+### Two folios for the same work: merge them
+
+When two folios turn out to be the same piece of work (the same request came in twice, a bug was filed under two
+names), **merge** one into the other instead of keeping both. The folio you merge into keeps its id, its place and
+its email address; the other's conversation, files, notes, tasks and sub-folios come across, its README is added
+under a "Merged from" heading, and its id still leads to the merged folio (links, its email address, blockers that
+name it). The status is the one that isn't complete, or the more active of two open ones. A merge cannot be undone,
+though the other folio's original record is kept in its history.
+
+Mark `duplicate_of` instead when both records should stay. Merging two folios of different clients shows each
+client's contacts the other's thread: only do it when that is wanted. Agents: `preview_merge` shows what would happen;
+`merge_folios` only when the person asked for it and has seen that.
+
 ## Removing things
 
 Every file and folder in a folio has **Move to Trash** (and ⌘⌫ / Delete in the files view): it goes to the folio's

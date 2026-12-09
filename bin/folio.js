@@ -2,7 +2,7 @@
 import { Folio } from '../src/folio.js';
 import { CHECKLISTS_RETIRED } from '../src/checklist.js';
 import { LocalHold, NodeFs } from '../src/node-fs.js';
-import { mkdir, readFile, readdir, stat } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { basename, join, relative } from 'node:path';
 
 const USAGE = `folio: work with folio folders
@@ -16,6 +16,9 @@ const USAGE = `folio: work with folio folders
   folio set <dir> --status active [--owner ...] [--tags "a, b"] [--type ...] [--title ...] [--target-date YYYY-MM-DD]
   folio relate <dir> <blocked_by|related|discovered_from|duplicate_of|supersedes> <fol-id>
   folio history <dir>
+  folio merge <dir> <other dir> [--dry-run] [--title "..."] [--status active]
+      brings the other folio into this one (SPEC 4.4.2): its conversation, files and sub-folios; this folio keeps
+      its id and the other's becomes an alias. The other folder is removed. --dry-run shows what would happen.
   folio validate <dir>
   folio overview <dir>
   folio ready <dir>                                    folios inside that could be started now
@@ -80,6 +83,18 @@ async function main() {
   if (!dir) throw new Error(`usage: folio ${cmd}${grouped ? ' <subcommand>' : ''} <dir> ...`);
   const folio = await Folio.open(new NodeFs(dir), { nested: 'detect' });
 
+  if (cmd === 'merge') {
+    const [other] = args;
+    if (!other) throw new Error('usage: folio merge <dir> <other dir>');
+    const source = await Folio.open(new NodeFs(other), { nested: 'detect' });
+    const choose = { ...(flags.title ? { title: String(flags.title) } : {}), ...(flags.status ? { status: String(flags.status) } : {}) };
+    const plan = await folio.planMerge(source, choose);
+    if (flags['dry-run']) return out({ manifest: plan.manifest, conflicts: plan.conflicts, warnings: plan.warnings, renamed: plan.renamed, subfolios: plan.subfolios, counts: plan.counts });
+    const r = await folio.merge(source, { plan, actor, via, moveSubfolios: true });
+    await rm(other, { recursive: true, force: true });
+    for (const w of plan.warnings) console.log(`WARNING ${w}`);
+    return out(`Merged ${plan.source_id} into ${plan.target_id} (${r.copied} files copied; status ${r.manifest.status || 'none'})`);
+  }
   if (cmd === 'validate') {
     const { ok, problems } = await folio.validate();
     for (const p of problems) console.log(`${p.level.toUpperCase().padEnd(7)} ${p.path}  ${p.message}`);

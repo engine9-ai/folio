@@ -508,6 +508,39 @@ An export from another tool becomes **folios inside the folio** it is added to. 
 - Blockers that would form a loop are left out. Text is scrubbed like any other (3.7). Up to 500 items per import.
 - A record of each import (what was created from what) is kept in `history/imports/`. Nothing else from the export is kept; to keep the export itself, add it as a file instead (`as: "file"`).
 
+#### 4.4.2 Merge
+
+Two folios found to be the same work are **merged**: the **source** is brought into the **target** (`merge.js`;
+`folio.planMerge(source)`, `folio.merge(source)`; `folio merge <dir> <other dir>`). The target keeps its id, folder
+and email address. Planning a merge changes nothing and says what would happen: the merged `folio.json`, the fields
+that differ, warnings, the files renamed and the sub-folios moved.
+
+`folio.json`:
+
+| Field | Merged |
+|---|---|
+| `id`, `title`, `type`, `target_date`, `summary`, `owner`, `outcome` | The target's; the source's only where the target has none. The person merging may pick the title. |
+| `status` | The one that is not complete (`completed`, `archived`); of two open ones the more active (`active` > `review` > `waiting` and custom statuses > `planned` > `backlog` > `draft`; the target's on a tie); of two done ones `completed` over `archived`. A folio with no status takes the other's. The person merging may pick another. An open result drops `resolution`. |
+| `waiting_on`, `hold` | Kept from either folio while the result is open. |
+| `aliases` | The target's, the source's id and the source's aliases. |
+| `external` | Both. `external` is one `{ source, id }` or a list of them, so importing again still skips both. |
+| `tags`, `links`, `contacts`, `cc`, `repositories`, `flows`, `relationships` | Combined, without duplicates; relationships between the two folios are dropped. |
+| `connections` | Combined by alias, the target's winning. Two different engine9 accounts keep the target's (or the one picked), with a warning. |
+| `created_at` | The earlier. |
+
+Files: everything in the source is copied to the same path in the target. A file already there with the same bytes is
+skipped; otherwise the clashing unit (the file, or a folder directly inside Folio's own folders: an email's
+attachments, a task, an artifact, a Trash entry) gets a free name (`name-2`), and the copied messages and records that
+name it are pointed at the new path. `README.md`, `CONTEXT.md` and `AGENTS.md` are added to the target's under
+"Merged from <title> (<id>)". The source's `folio.json`, those files and its `history/` are kept under
+`history/merged/<source id>/`. Sub-folios move into the target with their ids, under a free folder name. The target's
+history records one change of type `merged`, and an update in its `comms/` says what came across.
+
+The library leaves the source in place; the host removes it once it points the source's id at the target (a request
+for the old id, its email address, and relationships in other folios naming it all reach the target). What reaches
+the source while it runs is copied after (`copyLateArrivals`). There is no undo. Folios of different clients may be
+merged, after a clear warning: each client's contacts then see the other's thread.
+
 ---
 
 ## 5. Folios inside folios: the unit of work
@@ -529,7 +562,7 @@ The fields that matter for tracking work all live in `folio.json`:
 | `waiting_on`, `hold` | What it waits for (an outside response); an explicit manual hold. Kept apart from dependencies so the reasons stay distinguishable. |
 | `relationships` | `[{ type, target }]` to other folios, by folio id (5.2). |
 | `links` | Evidence elsewhere: `{ type, label, url \| path }`. |
-| `external`, `aliases` | Where an imported folio came from (`{ source, id, url }`), and other identifiers it answers to (such as the id it had in the tool it came from). |
+| `external`, `aliases` | Where an imported folio came from (`{ source, id, url }`, or a list of them after a merge), and other identifiers it answers to (the id it had in the tool it came from, or of a folio merged into it). |
 | `cc` | People and channels kept informed about this folio (5.7). |
 
 Longer explanation goes in the folio's `README.md`. Status is not inferred from a message's tone; people set them, and every change is attributable (5.4).

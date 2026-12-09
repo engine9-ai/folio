@@ -7,6 +7,7 @@ import { validateFolio } from './validate.js';
 import { addItem, classify, createUnique, intakeChoices, keepAsSpec, slugify, writeIntakeRecord } from './intake.js';
 import { buildEmail, detachedFiles, parseEmail, parseEmailHeaders } from './email.js';
 import { scrubText } from './privacy.js';
+import { applyMerge, copyLateArrivals, externalList, planMerge } from './merge.js';
 import { secureText } from './secure.js';
 import { ExcludingFs, canHoldFolio, nestedFolioDirs } from './nested.js';
 import { SubFs, normalizePath } from './fs.js';
@@ -1013,6 +1014,24 @@ export class Folio {
   // ---- importing from other tools (import.js) ----
 
   /** Every folio at any depth inside this one, with its folder: [{ dir, manifest }]. */
+  /**
+   * Merge another folio (`source`, a Folio) into this one (SPEC 4.4.2). planMerge() says what would happen and
+   * changes nothing; merge() does it with that plan (or a fresh one). This folio keeps its id; the source's id
+   * becomes an alias. The source is left for the caller to remove.
+   */
+  planMerge(source, choose = {}) {
+    return planMerge(this, source, choose);
+  }
+
+  async merge(source, { plan = null, choose = {}, actor = defaultActor, via = 'folio-lib', moveSubfolios = false } = {}) {
+    const p = plan || (await planMerge(this, source, choose));
+    return { plan: p, ...(await applyMerge(this, source, p, { actor, via, moveSubfolios })) };
+  }
+
+  copyLateArrivals(source, plan) {
+    return copyLateArrivals(this, source, plan);
+  }
+
   async descendants() {
     const dirs = (await this.root.list()).filter((p) => p.endsWith('/folio.json')).map((p) => p.slice(0, -'/folio.json'.length));
     const files = await mapLimit(dirs, READS, (d) => this.root.read(`${d}/folio.json`));
@@ -1037,7 +1056,7 @@ export class Folio {
     if (doc === undefined) throw new ValidationError('That is not valid JSON');
     const { plans, ...found } = planImport(doc, { format });
     const existing = await this.descendants();
-    const known = new Map(existing.filter((d) => d.manifest.external?.source && d.manifest.external?.id).map((d) => [`${d.manifest.external.source}:${d.manifest.external.id}`, { id: d.manifest.id, dir: d.dir }]));
+    const known = new Map(existing.flatMap((d) => externalList(d.manifest.external).map((e) => [`${e.source}:${e.id}`, { id: d.manifest.id, dir: d.dir }])));
     const placed = new Map(); // plan key -> { id, dir }
     const fresh = [];
     for (const p of plans) {

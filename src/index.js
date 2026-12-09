@@ -47,3 +47,4 @@ export {
   validateRepositories,
 } from './repositories.js';
 export { validateFolio } from './validate.js';
+export { externalList, mergeManifests, mergedStatus } from './merge.js';
