@@ -3,6 +3,8 @@
 
 > **Status.** This is the working specification as finalised in the 2 November 2026 product conversation. It supersedes the earlier draft. It remains a living document: where a decision here conflicts with an earlier idea, this document wins. Scope for the first release is in [section 19](#19-version-1-scope-and-deferred-work).
 >
+> **Changes on 11 December 2026 (Cc on client emails):** an email draft may name `cc`, CCs on the folio (client or team) put on the email's Cc line rather than To; the message sent records `cc` beside `to` (5.7.3).
+>
 > **Changes on 11 December 2026 (client channels):** a folio has a **client channel** (5.7.5): where the conversation with the client happens (email, an Asana task, a Slack thread, ...), set on the client's folder or the folio (`channel`) and inherited, nearest winning; none set is email. Each channel is defined once (`src/channels/<id>.js`): whether its messages have a subject, whether they go to the client contacts or to one place (the task), and how a message for it is written. **One channel, and one task or thread, per folio**: every draft and message of a folio uses them, and work that needs another is a sub-folio. A host delivers to a channel itself (**connected**) or a person or agent posts there and marks the draft sent (**manual**). A draft is written for its folio's channel; a channel without subjects refuses one. `markDraftSent` records the folio's channel and thread (`delivery: { channel, mode: "manual", ref? }`); what the client wrote on a manual channel is copied in with `recordClientReply`, so the client thread and its timing stay whole. Marking a draft sent delivers nothing, so it is not limited to the client approvers (5.7.3).
 >
 > **Changes on 8 December 2026 (checklists are sub-folios):** checklists are retired (5.9). Each thing to tick off is a sub-folio, usually of type `action`; ticking it is its status (`completed`; unticked is `backlog`, or `active` when reopened). Adding to a checklist is refused with a pointer to sub-folios. Older README checklists are turned into sub-folios with `checklistToFolios`. A sub-folio inherits who can open its folio.
@@ -662,13 +664,19 @@ A message to the client is approved by a person, as a property of the tools rath
 remember (`drafts.js`):
 
 - **Drafts.** `folio.draftClientMessage(text, { subject, to })` writes `comms/drafts/<date>-<time>-<slug>.draft.json`
-  (`{ kind: "draft", at, author, via, subject?, text, to: "client" | [cc keys], attachments? }`). A client message
+  (`{ kind: "draft", at, author, via, subject?, text, to: "client" | [cc keys], cc?: [cc keys], attachments? }`). A client message
   is an email, so its subject is a field of its own (one line, at most 300 characters), not part of the body; a
   "Subject: ..." first line in the text is lifted out into it, and drafts written that way before are read so. Drafts are seen by the team,
   shown as "Draft awaiting approval", never by the client, and are not part of the conversation or its timing.
   `drafts()`, `editDraft()` and `discardDraft()` manage them.
 - **Sending.** `folio.sendDraft(path, { subject?, text?, to? })` posts the draft (with its `subject`) as a message to the client CCs it names,
   credited to the person sending, with `drafted: { by, at }` recording who wrote it, and removes the draft.
+- **Cc.** An email draft may name `cc`: CCs on the folio by email, client or team, for the email's Cc line rather
+  than To (a partner addressed directly with the rest copied; a colleague copied on the client email). With `to:
+  "client"`, everyone on the client list who is not Cc'd is on To, and at least one must be. Someone on both is on
+  To. `sendDraft` and `markDraftSent` take `cc` to change it, `editDraft` too (`[]` removes it). The message records
+  `to` (every client contact it reached, Cc'd ones included, so the client thread and who may see it read as
+  before) and `cc` (who was on the Cc line); `deliver` gets `to` (the To line) and `cc` separately.
 - **Delivering.** `sendDraft(path, { deliver })`: a host that emails (or otherwise delivers) client messages passes
   `deliver({ subject, text, to, attachments })`, called before anything is written. What it returns is kept on the
   message as `delivery` (e.g. `{ channel: "email", state: "sent", message_id, to, cc, sent_at }`); if it throws,

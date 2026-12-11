@@ -32,6 +32,8 @@ import { authorChannel, ccAudience, ccKey, findCc } from './cc.js';
  * its team list. `to: [cc keys]` makes it a message to the client: sent to exactly those client CCs (and seen by
  * the team as always). `author.channel` says the message came in over a channel (a Slack reply, an SMS) from one
  * of the folio's CCs; `ref` is that channel's own id for the message, so a second delivery is not stored twice.
+ * `cc: [cc keys]` (an email to the client only) lists who was on its Cc line rather than To: client contacts there
+ * are in `to` too (they were sent it), and team CCs may be (they hear everything anyway).
  *
  * The client thread: what was sent to the client (`to`), and what came from them (a message or email from a
  * client CC, or an email from anyone not on the team). readComms tags each item `thread: "team" | "client"` and
@@ -89,11 +91,12 @@ export function messageName(at, text, kind) {
  * Write a message to comms/. Text is scrubbed of card numbers and credentials (spec 3.7). Returns
  * { path, message, removed? }.
  */
-export async function postMessage(folio, { kind = 'comment', subject = null, text, attachments = [], actor, via = 'folio-lib', at = null, imported = null, ref = null, to = null, task = null, drafted = null, repliedOutside = false, delivery = null, fromClient = null }) {
+export async function postMessage(folio, { kind = 'comment', subject = null, text, attachments = [], actor, via = 'folio-lib', at = null, imported = null, ref = null, to = null, cc = null, task = null, drafted = null, repliedOutside = false, delivery = null, fromClient = null }) {
   if (!MESSAGE_KINDS.includes(kind)) throw new ValidationError(`A message is one of ${MESSAGE_KINDS.join(', ')}`);
   if (!text || !String(text).trim()) throw new ValidationError('A message cannot be empty');
   if (to !== null && (!Array.isArray(to) || !to.length || to.some((k) => typeof k !== 'string' || !k))) throw new ValidationError('`to` lists the keys of the client CCs (or the channel thread) a message goes to');
   if (to && fromClient) throw new ValidationError('A message is either to the client or from them');
+  if (cc !== null && (!to || !Array.isArray(cc) || cc.some((k) => typeof k !== 'string' || !k))) throw new ValidationError('`cc` lists the keys of the CCs a message to the client was copied to');
   const { text: clean, removed, total } = scrubText(String(text));
   const when = at || folio.now();
   const message = {
@@ -107,6 +110,7 @@ export async function postMessage(folio, { kind = 'comment', subject = null, tex
     ...(imported ? { imported } : {}),
     ...(ref ? { ref } : {}),
     ...(to ? { to: [...new Set(to)] } : {}),
+    ...(cc?.length ? { cc: [...new Set(cc)] } : {}),
     ...(task ? { task } : {}),
     ...(drafted ? { drafted } : {}),
     ...(repliedOutside ? { replied_outside: true } : {}),
@@ -257,7 +261,7 @@ export async function readComms(folio, { limit = 200, maxChars = 4000, read, cc 
       continue;
     }
     const text = String(m.text || '');
-    items.push({ kind, path, at: m.at || dateFromName(path), author: m.author || { type: 'unknown' }, via: m.via, ...(m.subject ? { subject: String(m.subject) } : {}), text: text.slice(0, maxChars), ...(text.length > maxChars ? { truncated: true } : {}), ...(m.attachments ? { attachments: m.attachments } : {}), ...(Array.isArray(m.to) && m.to.length ? { to: m.to.map(String) } : {}), ...(m.imported ? { imported: m.imported } : {}), ...(m.task ? { task: m.task } : {}), ...(m.drafted ? { drafted: m.drafted } : {}), ...(m.replied_outside ? { replied_outside: true } : {}), ...(m.delivery ? { delivery: m.delivery } : {}), ...(m.from_client ? { from_client: m.from_client } : {}) });
+    items.push({ kind, path, at: m.at || dateFromName(path), author: m.author || { type: 'unknown' }, via: m.via, ...(m.subject ? { subject: String(m.subject) } : {}), text: text.slice(0, maxChars), ...(text.length > maxChars ? { truncated: true } : {}), ...(m.attachments ? { attachments: m.attachments } : {}), ...(Array.isArray(m.to) && m.to.length ? { to: m.to.map(String) } : {}), ...(Array.isArray(m.cc) && m.cc.length ? { cc: m.cc.map(String) } : {}), ...(m.imported ? { imported: m.imported } : {}), ...(m.task ? { task: m.task } : {}), ...(m.drafted ? { drafted: m.drafted } : {}), ...(m.replied_outside ? { replied_outside: true } : {}), ...(m.delivery ? { delivery: m.delivery } : {}), ...(m.from_client ? { from_client: m.from_client } : {}) });
   }
   // Credit messages from the folio's CCs: an email from a CC'd address, a reply from a CC'd Slack channel.
   if (cc.length)

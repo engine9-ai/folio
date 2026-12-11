@@ -432,9 +432,9 @@ export class Folio {
    * the client: "client" (or true) for every client CC, or a list of CC keys or addresses, each a client CC on
    * this folio. The message records exactly who it went to.
    */
-  async post(kind, text, { subject = null, attachments = [], actor = defaultActor, via = 'folio-lib', at, to = null, drafted = null, delivery = null } = {}) {
+  async post(kind, text, { subject = null, attachments = [], actor = defaultActor, via = 'folio-lib', at, to = null, cc = null, drafted = null, delivery = null } = {}) {
     const keys = to === null || to === undefined || to === false ? null : await this.clientRecipients(to);
-    return postMessage(this, { kind, subject, text, attachments, actor, via, at, to: keys, drafted, delivery });
+    return postMessage(this, { kind, subject, text, attachments, actor, via, at, to: keys, cc: cc?.length ? cc : null, drafted, delivery });
   }
 
   // ---- the Trash (trash.js, SPEC 3.5) -----------------------------------------
@@ -473,11 +473,12 @@ export class Folio {
    * Draft a message to the client, for a person to approve and send (sendDraft). `to`: "client" (every client CC,
    * or the channel's thread, when it is sent) or CC keys or addresses. `channel`: the client channel it is written for
    * (SPEC 5.7.5); hosts pass the one the folio resolves to with its folders (mergeContext), and without it the
-   * folio's own `channel` is used, else email. Nothing is sent. Returns { path, draft }.
+   * folio's own `channel` is used, else email. `cc` (email only): CC keys or addresses for the Cc line, client or
+   * team (see sendDraft); they are checked when it is sent. Nothing is sent. Returns { path, draft }.
    */
-  async draftClientMessage(text, { subject, to = 'client', attachments = [], actor = defaultActor, via = 'folio-lib', channel } = {}) {
+  async draftClientMessage(text, { subject, to = 'client', cc, attachments = [], actor = defaultActor, via = 'folio-lib', channel } = {}) {
     const ch = channel ? normalizeChannel(channel).type : (await this.manifest()).manifest.channel?.type || DEFAULT_CHANNEL;
-    return writeDraft(this, { subject, text, to, attachments, actor, via, channel: ch });
+    return writeDraft(this, { subject, text, to, cc, attachments, actor, via, channel: ch });
   }
 
   // ---- the client channel (channels.js, SPEC 5.7.5) ---------------------------
@@ -500,8 +501,8 @@ export class Folio {
     return resolveChannel(layers, manifest.channel || null);
   }
 
-  editDraft(path, { subject, text, to, actor = defaultActor } = {}) {
-    return editDraft(this, path, { subject, text, to, actor });
+  editDraft(path, { subject, text, to, cc, actor = defaultActor } = {}) {
+    return editDraft(this, path, { subject, text, to, cc, actor });
   }
 
   discardDraft(path) {
@@ -511,13 +512,15 @@ export class Folio {
   /**
    * Send a draft to the client: posted to comms/ as a message to the client CCs it names (or `to`, or with `subject`
    * and `text`, if the sender changed them), crediting the sender and recording who drafted it. The draft is removed.
-   * `deliver` (optional): async ({ subject, text, to, attachments }) => delivery, called with the message as it will
-   * be recorded (`to`: the client CC keys) before anything is written. It sends it (an email, say) and returns what
+   * `cc` (or the draft's): who goes on the Cc line rather than To (draftRecipients). The message records `to` (every
+   * client contact it went to, Cc'd ones included) and `cc` (who was Cc'd).
+   * `deliver` (optional): async ({ subject, text, to, cc, attachments }) => delivery, called before anything is
+   * written, with `to` the keys for the To line and `cc` those for the Cc line. It sends it (an email, say) and returns what
    * to record about that on the message (`delivery`: ids, recipients, when). If it throws, nothing is recorded and the
    * draft stays, so a message is never shown as sent when it was not.
    * Returns post()'s { path, message } with `draft` (the path it came from).
    */
-  async sendDraft(path, { subject, text, to, actor = defaultActor, via = 'folio-lib', deliver = null, awaitReply = false, channel = null } = {}) {
+  async sendDraft(path, { subject, text, to, cc, actor = defaultActor, via = 'folio-lib', deliver = null, awaitReply = false, channel = null } = {}) {
     const cur = await readDraft(this, path);
     const d = cur.draft;
     // One channel per folio (SPEC 5.7.5): `channel`, the folio's, when the host passes it.
@@ -525,10 +528,10 @@ export class Folio {
     const saved = splitSubject(d.text, d.subject);
     const given = text !== undefined && String(text).trim() ? splitSubject(String(text), subject) : { subject: subject !== undefined ? cleanSubject(subject) : '', text: saved.text };
     const subj = given.subject || (subject === undefined ? saved.subject : '');
-    const keys = await this.clientRecipients(to ?? d.to ?? 'client', { channel: draftChannel(d) });
+    const rcpt = await this.draftRecipients(d, { to, cc });
     if (!given.text || !String(given.text).trim()) throw new ValidationError('A message cannot be empty');
-    const delivery = typeof deliver === 'function' ? await deliver({ subject: subj || null, text: given.text, to: keys, attachments: d.attachments || [] }) : null;
-    const r = await this.post('comment', given.text, { subject: subj, attachments: d.attachments || [], actor, via, to: keys, drafted: { by: d.author || null, at: d.at }, delivery });
+    const delivery = typeof deliver === 'function' ? await deliver({ subject: subj || null, text: given.text, to: rcpt.to, cc: rcpt.cc, attachments: d.attachments || [] }) : null;
+    const r = await this.post('comment', given.text, { subject: subj, attachments: d.attachments || [], actor, via, to: rcpt.sentTo, cc: rcpt.cc, drafted: { by: d.author || null, at: d.at }, delivery });
     await this.fs.remove(cur.path).catch(() => {});
     const waiting = awaitReply ? await this.awaitClient({ actor, via }) : null;
     return { ...r, draft: cur.path, ...(waiting ? { waiting_on: 'client' } : {}) };
@@ -541,12 +544,12 @@ export class Folio {
    * channel and thread (SPEC 5.7.5): `channel` is the folio's, resolved with its folders (hosts pass it; default the
    * folio's own setting, else email), and a draft written for another channel is refused. `at`: when it was posted
    * (default now; not in the future); `how`: how, in words ("from my own mail"); `note`: anything else the team
-   * should know. `subject`, `text` and `to` as in sendDraft, for what was actually posted. `awaitReply`: the folio
+   * should know. `subject`, `text`, `to` and `cc` as in sendDraft, for what was actually posted. `awaitReply`: the folio
    * now waits on the client (awaitClient). Recorded as `delivery: { channel, mode: "manual", state: "sent_outside",
    * sent_at, recorded_at, ref?, how?, note? }`, `ref` being the folio's thread. Returns post()'s { path, message }
    * with `draft`.
    */
-  async markDraftSent(path, { at = null, how = null, note = null, channel = null, subject, text, to, actor = defaultActor, via = 'folio-lib', awaitReply = false } = {}) {
+  async markDraftSent(path, { at = null, how = null, note = null, channel = null, subject, text, to, cc, actor = defaultActor, via = 'folio-lib', awaitReply = false } = {}) {
     const cur = await readDraft(this, path);
     const d = cur.draft;
     const folioChannel = channel && typeof channel === 'object' ? channel : channel ? { type: normalizeChannel(channel).type } : (await this.manifest()).manifest.channel || { type: DEFAULT_CHANNEL };
@@ -555,7 +558,7 @@ export class Folio {
     const saved = splitSubject(d.text, d.subject);
     const given = text !== undefined && String(text).trim() ? splitSubject(String(text), subject) : { subject: subject !== undefined ? cleanSubject(subject) : '', text: saved.text };
     const subj = channelDef(ch).subject ? given.subject || (subject === undefined ? saved.subject : '') : '';
-    const keys = await this.clientRecipients(to ?? d.to ?? 'client', { channel: ch });
+    const rcpt = await this.draftRecipients(d, { to, cc });
     const link = folioChannel.ref ? checkUrl(folioChannel.ref, 'channel.ref') : null;
     let when = this.now();
     if (at) {
@@ -566,7 +569,7 @@ export class Folio {
     }
     const clip = (s, n) => (s === null || s === undefined || !String(s).trim() ? null : scrubText(String(s).replace(/\s+/g, ' ').trim()).text.slice(0, n));
     const delivery = { channel: ch, mode: 'manual', state: 'sent_outside', sent_at: when, recorded_at: this.now(), ...(link ? { ref: link } : {}), ...(clip(how, 200) ? { how: clip(how, 200) } : {}), ...(clip(note, 2000) ? { note: clip(note, 2000) } : {}) };
-    const r = await this.post('comment', given.text, { subject: subj, attachments: d.attachments || [], actor, via, at: when, to: keys, drafted: { by: d.author || null, at: d.at }, delivery });
+    const r = await this.post('comment', given.text, { subject: subj, attachments: d.attachments || [], actor, via, at: when, to: rcpt.sentTo, cc: rcpt.cc, drafted: { by: d.author || null, at: d.at }, delivery });
     await this.fs.remove(cur.path).catch(() => {});
     const waiting = awaitReply ? await this.awaitClient({ actor, via }) : null;
     return { ...r, draft: cur.path, ...(waiting ? { waiting_on: 'client' } : {}) };
@@ -682,14 +685,16 @@ export class Folio {
    * addressed to a place (an Asana task). Otherwise CC keys or addresses, or thread keys. `channel`: the message's
    * channel (default email).
    */
-  async clientRecipients(to, { channel = DEFAULT_CHANNEL } = {}) {
+  async clientRecipients(to, { channel = DEFAULT_CHANNEL, except = [] } = {}) {
     const def = channelDef(channel);
     if ((to === true || to === 'client' || to === 'all') && def.to === 'thread') return [threadKey(def.id)];
     const { manifest } = await this.manifest();
     const clients = (manifest.cc || []).filter((c) => ccAudience(c) === 'client');
     if (to === true || to === 'client' || to === 'all') {
       if (!clients.length) throw new ValidationError('Nobody is on this folio’s client list to send to');
-      return clients.map(ccKey);
+      const left = clients.map(ccKey).filter((k) => !except.includes(k));
+      if (!left.length) throw new ValidationError('Everyone on the client list is on Cc: put at least one on To');
+      return left;
     }
     const want = [].concat(to).filter((x) => x !== null && x !== undefined && x !== '');
     if (!want.length) throw new ValidationError('Choose at least one client contact to send to');
@@ -706,6 +711,40 @@ export class Folio {
         })
       ),
     ];
+  }
+
+  /**
+   * Who goes on an email's Cc line: CC keys or addresses (`cc`), each a CC on this folio on email, client or team.
+   * Only an email has a Cc line. Returns their keys.
+   */
+  async ccRecipients(cc, { channel = DEFAULT_CHANNEL } = {}) {
+    const want = [].concat(cc ?? []).filter((x) => x !== null && x !== undefined && x !== '');
+    if (!want.length) return [];
+    if (channel !== DEFAULT_CHANNEL) throw new ValidationError(`Only an email has a Cc line; a ${channelDef(channel).label} ${channelDef(channel).noun} goes to its ${channelDef(channel).place || 'thread'}.`);
+    const list = ((await this.manifest()).manifest.cc || []).filter((c) => c.channel === 'email');
+    return [
+      ...new Set(
+        want.map((w) => {
+          const hit = list[ccIndex(list, w)];
+          if (!hit) throw new ValidationError(`${typeof w === 'string' ? w : w.address} is not CC’d on this folio by email: add them to its client or team list first`);
+          return ccKey(hit);
+        })
+      ),
+    ];
+  }
+
+  /**
+   * Who a draft goes to: `to` and `cc` given, else the draft's. Returns { to, cc, sentTo }: the keys for the To line
+   * (client contacts; with "client", everyone on the client list not on Cc), the Cc line (client or team, less anyone
+   * on To), and the client contacts it reaches either way (what the message records as `to`).
+   */
+  async draftRecipients(draft, { to, cc } = {}) {
+    const channel = draftChannel(draft);
+    const copies = await this.ccRecipients(cc !== undefined ? cc : draft.cc, { channel });
+    const toKeys = await this.clientRecipients(to ?? draft.to ?? 'client', { channel, except: copies });
+    const ccKeys = copies.filter((k) => !toKeys.includes(k));
+    const clients = new Set(((await this.manifest()).manifest.cc || []).filter((c) => ccAudience(c) === 'client').map(ccKey));
+    return { to: toKeys, cc: ccKeys, sentTo: [...new Set([...toKeys, ...ccKeys.filter((k) => clients.has(k))])] };
   }
 
   /**

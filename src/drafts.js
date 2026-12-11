@@ -7,8 +7,11 @@ import { DEFAULT_CHANNEL, channelDef } from './channels.js';
  * Drafts of client messages (SPEC 5.7.3). A message to the client is written as a draft first, and a person sends
  * it: agents draft, people approve. A draft is a file in comms/drafts/ (`<date>-<time>-<slug>.draft.json`):
  *
- *   { "kind": "draft", "at", "author", "via", "channel"?, "subject"?, "text", "to": "client" | [cc keys], "attachments"?,
- *     "updated_at"?, "updated_by"? }
+ *   { "kind": "draft", "at", "author", "via", "channel"?, "subject"?, "text", "to": "client" | [cc keys], "cc"?: [cc keys],
+ *     "attachments"?, "updated_at"?, "updated_by"? }
+ *
+ * `cc` (email drafts only): CCs on the folio, client or team, put on the email's Cc line instead of To. With `to`
+ * "client", everyone on the client list who is not Cc'd is on To.
  *
  * A draft is written for one client channel (SPEC 5.7.5, channels.js): `channel` is its id, absent for email (drafts
  * written before channels are email). An email has a subject line of its own; a draft written with a "Subject: ..."
@@ -34,6 +37,17 @@ function cleanTo(to) {
   const list = [].concat(to).map((x) => String(x || '').trim()).filter(Boolean);
   if (!list.length) return 'client';
   return [...new Set(list)];
+}
+
+/** A draft's Cc list: undefined when not given, else unique non-empty strings (possibly none). */
+function cleanCc(cc) {
+  if (cc === undefined) return undefined;
+  if (cc === null || cc === false) return [];
+  return [...new Set([].concat(cc).map((x) => String(x || '').trim()).filter(Boolean))];
+}
+
+function checkCcFor(channel, cc) {
+  if (cc?.length && channel !== DEFAULT_CHANNEL) throw new ValidationError(`Only an email has a Cc line; a ${channelDef(channel).label} ${channelDef(channel).noun} goes to its ${channelDef(channel).place || 'thread'}.`);
 }
 
 function checkText(text) {
@@ -75,13 +89,15 @@ function checkSubjectFor(channel, subject) {
  * Write a new draft. `to`: "client" (every client CC, or the channel's thread, when it is sent) or CC keys/addresses.
  * `channel`: the channel it is written for (default email). Returns { path, draft, removed? }.
  */
-export async function writeDraft(folio, { subject, text, to = 'client', attachments = [], actor, via = 'folio-lib', channel = DEFAULT_CHANNEL }) {
+export async function writeDraft(folio, { subject, text, to = 'client', cc, attachments = [], actor, via = 'folio-lib', channel = DEFAULT_CHANNEL }) {
   const ch = String(channel || DEFAULT_CHANNEL).toLowerCase();
   const parts = splitSubject(text, subject);
   checkSubjectFor(ch, parts.subject);
+  const copies = cleanCc(cc);
+  checkCcFor(ch, copies);
   const { text: clean, removed, total } = checkText(parts.text);
   const at = folio.now();
-  const draft = { kind: 'draft', at, author: actor || { type: 'unknown' }, via, ...(ch !== DEFAULT_CHANNEL ? { channel: ch } : {}), ...(parts.subject ? { subject: parts.subject } : {}), text: clean, to: cleanTo(to), ...(attachments.length ? { attachments: attachments.map(String) } : {}) };
+  const draft = { kind: 'draft', at, author: actor || { type: 'unknown' }, via, ...(ch !== DEFAULT_CHANNEL ? { channel: ch } : {}), ...(parts.subject ? { subject: parts.subject } : {}), text: clean, to: cleanTo(to), ...(copies?.length ? { cc: copies } : {}), ...(attachments.length ? { attachments: attachments.map(String) } : {}) };
   const name = messageName(at, clean, 'draft');
   const stem = name.slice(0, -'.draft.json'.length);
   for (let n = 1; n <= 200; n++) {
@@ -111,7 +127,7 @@ export async function readDraft(folio, path) {
   return { path: p, etag: cur.etag, draft };
 }
 
-/** Every draft, oldest first: [{ path, at, author, channel, subject, text, to, attachments?, updated_at? }]. */
+/** Every draft, oldest first: [{ path, at, author, channel, subject, text, to, cc?, attachments?, updated_at? }]. */
 export async function listDrafts(folio) {
   const paths = (await folio.fs.list(DRAFTS_DIR)).filter(isDraftPath);
   const out = [];
@@ -119,7 +135,7 @@ export async function listDrafts(folio) {
     try {
       const { draft } = await readDraft(folio, path);
       const parts = splitSubject(draft.text, draft.subject);
-      out.push({ path, at: draft.at, author: draft.author, channel: draftChannel(draft), subject: parts.subject, text: parts.text, to: draft.to, ...(draft.attachments ? { attachments: draft.attachments } : {}), ...(draft.updated_at ? { updated_at: draft.updated_at, updated_by: draft.updated_by } : {}) });
+      out.push({ path, at: draft.at, author: draft.author, channel: draftChannel(draft), subject: parts.subject, text: parts.text, to: draft.to, ...(Array.isArray(draft.cc) && draft.cc.length ? { cc: draft.cc } : {}), ...(draft.attachments ? { attachments: draft.attachments } : {}), ...(draft.updated_at ? { updated_at: draft.updated_at, updated_by: draft.updated_by } : {}) });
     } catch {
       /* skip unreadable drafts */
     }
@@ -127,8 +143,8 @@ export async function listDrafts(folio) {
   return out.sort((a, b) => String(a.at).localeCompare(String(b.at)));
 }
 
-/** Change a draft's subject, text or recipients. Returns { path, draft }. */
-export async function editDraft(folio, path, { subject, text, to, actor }) {
+/** Change a draft's subject, text or recipients (`to`, and `cc`: [] removes its Cc list). Returns { path, draft }. */
+export async function editDraft(folio, path, { subject, text, to, cc, actor }) {
   const cur = await readDraft(folio, path);
   const next = { ...cur.draft };
   if (text !== undefined || subject !== undefined) {
@@ -141,6 +157,12 @@ export async function editDraft(folio, path, { subject, text, to, actor }) {
     else delete next.subject;
   }
   if (to !== undefined) next.to = cleanTo(to);
+  const copies = cleanCc(cc);
+  if (copies !== undefined) {
+    checkCcFor(draftChannel(cur.draft), copies);
+    if (copies.length) next.cc = copies;
+    else delete next.cc;
+  }
   next.updated_at = folio.now();
   next.updated_by = actor || { type: 'unknown' };
   await folio.fs.write(cur.path, json(next), { ifMatch: cur.etag, contentType: 'application/json' });
