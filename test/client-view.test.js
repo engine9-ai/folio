@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Folio, MemoryFs, ValidationError, cleanEmailText, forwardedFrom, forwardedHeaders } from '../src/index.js';
+import { Folio, MemoryFs, ValidationError, cleanEmailText, forwardedFrom, forwardedHeaders, helpdeskNotice } from '../src/index.js';
 
 let clock = 0;
 const now = () => new Date(Date.UTC(2026, 10, 9, 15, 0, clock++)).toISOString();
@@ -188,4 +188,50 @@ test('staffName: a name for the client, never an address', async () => {
   assert.equal(staffName({ type: 'user', id: 'chris@engine9.ai' }, new Map([['chris@engine9.ai', 'Chris L.']])), 'Chris L.');
   assert.equal(staffName({ type: 'agent', id: 'claude', on_behalf_of: 'pat@engine9.ai' }), 'Pat');
   assert.equal(staffName(null), null);
+});
+
+const ZENDESK_FORWARD = [
+  'From: Chris Lundberg <chris@engine9.ai>',
+  'To: folio+fol-abcd@engine9.ai',
+  'Subject: Fwd: New reply on Chris Lundberg ticket from Tim Thornburg -- Donation form',
+  'Date: Mon, 09 Nov 2026 16:00:00 +0000',
+  'Message-ID: <fwd-zd@engine9.ai>',
+  '',
+  'Begin forwarded message:',
+  '',
+  'From: "Tim Thornburg (Engine9)" <support@engine9.ai>',
+  'Subject: New reply on Chris Lundberg ticket from Tim Thornburg -- Donation form',
+  'Date: November 8, 2026 at 4:40:03 PM EST',
+  'To: Chris Lundberg <chris@engine9.ai>',
+  '',
+  '##- Please type your reply above this line -##',
+  'The ticket < Donation form > assigned to you at engine9.zendesk.com/agent/tickets/4225 has a new reply.',
+  '',
+  'Ticket title: Donation form',
+  'Status: Open',
+  'Requester: Tim Thornburg @ tim@acme.org <mailto:tim@acme.org>',
+  'Assigned to: Chris Lundberg',
+  '',
+  'Our year-end form takes nine seconds on phones.',
+  '',
+  'Ticket #\t4225',
+  'Requester\tTim Thornburg ',
+  'This email is a service from Engine9. Delivered by Zendesk [WY7D5M-VWP5R]Ticket-Id:4225Account-Subdomain:engine9',
+].join('\n');
+
+test('helpdeskNotice reads a Zendesk ticket notification: the ticket and who asked', () => {
+  const body = ZENDESK_FORWARD.split('\n\n').slice(1).join('\n\n');
+  assert.deepEqual(helpdeskNotice(body), { system: 'zendesk', ticket: '4225', url: null, requester: 'Tim Thornburg <tim@acme.org>' });
+  assert.equal(helpdeskNotice(FORWARD), null);
+});
+
+test('a Zendesk notification forwarded in is the requester’s, in the client thread, not the helpdesk address’s', async () => {
+  const folio = await make();
+  await folio.add({ text: ZENDESK_FORWARD, as: 'auto' }, { actor: staff });
+  const email = (await folio.comms({ team })).find((m) => m.kind === 'email');
+  assert.equal(email.forwarded_from, 'Tim Thornburg <tim@acme.org>');
+  assert.equal(email.helpdesk.ticket, '4225');
+  assert.equal(email.thread, 'client');
+  assert.equal(email.direction, 'in');
+  assert.equal(email.forwarded, true);
 });

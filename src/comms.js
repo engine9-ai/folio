@@ -1,5 +1,5 @@
 import { ValidationError } from './errors.js';
-import { cleanEmailText, forwardedHeaders, parseEmail } from './email.js';
+import { cleanEmailText, forwardedHeaders, helpdeskNotice, parseEmail } from './email.js';
 import { scrubText } from './privacy.js';
 import { authorChannel, ccAudience, ccKey, findCc } from './cc.js';
 
@@ -158,7 +158,7 @@ function emailItem(path, m, maxChars) {
     to_header: h.to || null,
     ...(h.cc ? { cc_header: h.cc } : {}),
     subject: h.subject || null,
-    ...(m.forwarded?.from ? { forwarded_from: m.forwarded.from } : {}),
+    ...forwardedFields(m.forwarded?.from, text),
     text: text.slice(0, maxChars),
     ...(text.length > maxChars ? { truncated: true } : {}),
     ...(m.trimmed ? { cleaned: true } : {}),
@@ -242,7 +242,7 @@ export async function readComms(folio, { limit = 200, maxChars = 4000, read, cc 
       const fwd = forwardedHeaders(full);
       const cleaned = clean ? cleanEmailText(full) : null;
       const text = cleaned ? cleaned.text : full;
-      items.push({ kind, path, at: isoOf(h.date) || dateFromName(path), author: { type: 'email', id: h.from || null }, from: h.from || null, to_header: h.to || null, ...(h.cc ? { cc_header: h.cc } : {}), subject: h.subject || null, ...(fwd?.from ? { forwarded_from: fwd.from } : {}), text: text.slice(0, maxChars), ...(text.length > maxChars ? { truncated: true } : {}), ...(cleaned?.trimmed ? { cleaned: true } : {}) });
+      items.push({ kind, path, at: isoOf(h.date) || dateFromName(path), author: { type: 'email', id: h.from || null }, from: h.from || null, to_header: h.to || null, ...(h.cc ? { cc_header: h.cc } : {}), subject: h.subject || null, ...forwardedFields(fwd?.from, full), text: text.slice(0, maxChars), ...(text.length > maxChars ? { truncated: true } : {}), ...(cleaned?.trimmed ? { cleaned: true } : {}) });
       continue;
     }
     if (!cur) continue;
@@ -273,6 +273,17 @@ export async function readComms(folio, { limit = 200, maxChars = 4000, read, cc 
   for (const it of items) if (hidden.has(it.path)) it.hidden_from_client = true;
   items.sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')) || a.path.localeCompare(b.path));
   return limit && items.length > limit ? items.slice(-limit) : items;
+}
+
+/**
+ * Who a forwarded email came from: the From of the forwarded message, except for a helpdesk's ticket notification
+ * (Zendesk), which comes from the helpdesk's own address with the client's name on it: there it is the ticket's
+ * requester, so the client's message is theirs and not the team's. `helpdesk` says which ticket it was.
+ */
+function forwardedFields(from, text) {
+  if (!from) return {};
+  const desk = helpdeskNotice(text);
+  return { forwarded_from: desk?.requester || from, ...(desk ? { helpdesk: desk } : {}) };
 }
 
 /**

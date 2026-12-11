@@ -29,7 +29,7 @@ export { AGENTS_FILE, CONTEXT_SLOTS, FOLDER_FILE, FOLDER_FORMAT, changeContacts,
 export { MAX_FLOWS, normalizeFlow, removeFlowFrom, sameFlow, upsertFlowIn, validateFlows } from './flows.js';
 export { COMMS_DIR, COMMS_KINDS, HIDDEN_FILE, MESSAGE_KINDS, clientThread, commsKindOf, isEmailPath, isEmailRecordPath, setEmailSummary, setHiddenFromClient } from './comms.js';
 export { ExcludingFs, RESERVED_DIRS, canHoldFolio, nestedFolioDirs } from './nested.js';
-export { INLINE_KEEP_BYTES, binaryBytes, binaryString, buildEmail, cleanEmailText, decodeEncodedWords, detachParts, detachable, detachedFiles, emailAddress, emailAttachments, emailFileParts, forwardedFrom, forwardedHeaders, looksLikeEmail, parseEmail, parseEmailHeaders, splitForward } from './email.js';
+export { INLINE_KEEP_BYTES, binaryBytes, binaryString, buildEmail, cleanEmailText, decodeEncodedWords, detachParts, detachable, detachedFiles, emailAddress, emailAttachments, emailFileParts, forwardedFrom, forwardedHeaders, helpdeskNotice, looksLikeEmail, parseEmail, parseEmailHeaders, splitForward } from './email.js';
 export { KEEP_LIMITS, SUMMARY_KIND, dataFormat, keepInFolio, parseDelimited, summarizeData } from './data.js';
 export { MAX_SECURE_TEXTS, MIN_SECURE_CHARS, SECRET_REF, replaceTexts, secretRef, secretRefsIn, secureTexts } from './secure.js';
 export { CREDENTIAL_PATTERNS, PROHIBITED_TYPES, describeRemoved, findCredentials, prohibitedIn, scrubText } from './privacy.js';

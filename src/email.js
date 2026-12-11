@@ -310,6 +310,23 @@ export function splitForward(body) {
   return { note, headers: f, forwarded };
 }
 
+const ZENDESK = /##- Please type your reply above this line -##|Delivered by Zendesk|Ticket-Id:\s*\d+/i;
+
+/**
+ * A helpdesk's notification of a ticket (Zendesk's "New reply on ... ticket" email), or null. It comes from the
+ * helpdesk's own address (support@ the team's domain) with the client's name on it, so the forwarded From is the
+ * helpdesk, not the person: `requester` ("Name <address>", from its "Requester: Name @ address" line) is who the
+ * ticket is from. Returns { system: "zendesk", ticket, url, requester } (each null when the notice does not say).
+ */
+export function helpdeskNotice(body) {
+  const text = String(body || '');
+  if (!ZENDESK.test(text)) return null;
+  const req = /^[ \t]*Requester:?[ \t]+(.+?)[ \t]+@[ \t]+([^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)/im.exec(text);
+  const ticket = /Ticket-Id:\s*(\d+)/i.exec(text)?.[1] || /\/agent\/tickets\/(\d+)/.exec(text)?.[1] || /^[ \t]*Ticket #[ \t]*(\d+)/im.exec(text)?.[1] || null;
+  const url = /https?:\/\/[\w.-]+\.zendesk\.com\/agent\/tickets\/\d+/i.exec(text)?.[0] || null;
+  return { system: 'zendesk', ticket, url, requester: req ? `${req[1].trim()} <${req[2].toLowerCase()}>` : null };
+}
+
 /** The address a forwarded email was originally from, lowercase, or null. */
 export function forwardedFrom(body) {
   const f = forwardedHeaders(body);
