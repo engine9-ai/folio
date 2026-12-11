@@ -1,16 +1,19 @@
 import { NotFoundError, ValidationError } from './errors.js';
 import { COMMS_DIR, messageName } from './comms.js';
 import { scrubText } from './privacy.js';
+import { DEFAULT_CHANNEL, channelDef } from './channels.js';
 
 /**
  * Drafts of client messages (SPEC 5.7.3). A message to the client is written as a draft first, and a person sends
  * it: agents draft, people approve. A draft is a file in comms/drafts/ (`<date>-<time>-<slug>.draft.json`):
  *
- *   { "kind": "draft", "at", "author", "via", "subject"?, "text", "to": "client" | [cc keys], "attachments"?,
+ *   { "kind": "draft", "at", "author", "via", "channel"?, "subject"?, "text", "to": "client" | [cc keys], "attachments"?,
  *     "updated_at"?, "updated_by"? }
  *
- * A message to the client is an email to them, so a draft has a subject line of its own. A draft written with a
- * "Subject: ..." first line (as agents tend to) has it lifted out into `subject`.
+ * A draft is written for one client channel (SPEC 5.7.5, channels.js): `channel` is its id, absent for email (drafts
+ * written before channels are email). An email has a subject line of its own; a draft written with a "Subject: ..."
+ * first line (as agents tend to) has it lifted out into `subject`. A channel without subjects (an Asana comment, a
+ * Slack message) refuses one, so an email does not get posted there by mistake.
  *
  * Drafts are seen by the team (pages show them as "Draft awaiting approval"), never by the client, and are not part
  * of the conversation: readComms lists only comms/ itself. Sending one posts it to comms/ as a message to the
@@ -60,12 +63,25 @@ export function splitSubject(text, subject) {
   return m ? { subject: cleanSubject(m[1]), text: t.slice(m[0].length) } : { subject: '', text: t };
 }
 
-/** Write a new draft. `to`: "client" (every client CC when it is sent) or CC keys/addresses. Returns { path, draft, removed? }. */
-export async function writeDraft(folio, { subject, text, to = 'client', attachments = [], actor, via = 'folio-lib' }) {
+/** A draft's channel id: its own, else email. */
+export const draftChannel = (draft) => String(draft?.channel || DEFAULT_CHANNEL);
+
+function checkSubjectFor(channel, subject) {
+  const def = channelDef(channel);
+  if (subject && !def.subject) throw new ValidationError(`${def.label} ${def.noun}s have no subject line. Leave out the subject (and any "Subject:" line); write the ${def.noun} as it will be posted.`);
+}
+
+/**
+ * Write a new draft. `to`: "client" (every client CC, or the channel's thread, when it is sent) or CC keys/addresses.
+ * `channel`: the channel it is written for (default email). Returns { path, draft, removed? }.
+ */
+export async function writeDraft(folio, { subject, text, to = 'client', attachments = [], actor, via = 'folio-lib', channel = DEFAULT_CHANNEL }) {
+  const ch = String(channel || DEFAULT_CHANNEL).toLowerCase();
   const parts = splitSubject(text, subject);
+  checkSubjectFor(ch, parts.subject);
   const { text: clean, removed, total } = checkText(parts.text);
   const at = folio.now();
-  const draft = { kind: 'draft', at, author: actor || { type: 'unknown' }, via, ...(parts.subject ? { subject: parts.subject } : {}), text: clean, to: cleanTo(to), ...(attachments.length ? { attachments: attachments.map(String) } : {}) };
+  const draft = { kind: 'draft', at, author: actor || { type: 'unknown' }, via, ...(ch !== DEFAULT_CHANNEL ? { channel: ch } : {}), ...(parts.subject ? { subject: parts.subject } : {}), text: clean, to: cleanTo(to), ...(attachments.length ? { attachments: attachments.map(String) } : {}) };
   const name = messageName(at, clean, 'draft');
   const stem = name.slice(0, -'.draft.json'.length);
   for (let n = 1; n <= 200; n++) {
@@ -95,7 +111,7 @@ export async function readDraft(folio, path) {
   return { path: p, etag: cur.etag, draft };
 }
 
-/** Every draft, oldest first: [{ path, at, author, subject, text, to, attachments?, updated_at? }]. */
+/** Every draft, oldest first: [{ path, at, author, channel, subject, text, to, attachments?, updated_at? }]. */
 export async function listDrafts(folio) {
   const paths = (await folio.fs.list(DRAFTS_DIR)).filter(isDraftPath);
   const out = [];
@@ -103,7 +119,7 @@ export async function listDrafts(folio) {
     try {
       const { draft } = await readDraft(folio, path);
       const parts = splitSubject(draft.text, draft.subject);
-      out.push({ path, at: draft.at, author: draft.author, subject: parts.subject, text: parts.text, to: draft.to, ...(draft.attachments ? { attachments: draft.attachments } : {}), ...(draft.updated_at ? { updated_at: draft.updated_at, updated_by: draft.updated_by } : {}) });
+      out.push({ path, at: draft.at, author: draft.author, channel: draftChannel(draft), subject: parts.subject, text: parts.text, to: draft.to, ...(draft.attachments ? { attachments: draft.attachments } : {}), ...(draft.updated_at ? { updated_at: draft.updated_at, updated_by: draft.updated_by } : {}) });
     } catch {
       /* skip unreadable drafts */
     }
@@ -119,6 +135,7 @@ export async function editDraft(folio, path, { subject, text, to, actor }) {
     const parts = splitSubject(text !== undefined ? text : cur.draft.text, subject);
     // New text without a subject line keeps the subject it had; an explicit '' clears it.
     const subj = parts.subject || (subject === undefined ? cur.draft.subject || '' : '');
+    checkSubjectFor(draftChannel(cur.draft), parts.subject);
     next.text = checkText(parts.text).text;
     if (subj) next.subject = subj;
     else delete next.subject;

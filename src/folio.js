@@ -14,7 +14,8 @@ import { SubFs, normalizePath } from './fs.js';
 import { TEXT_FORMATS, textFormatOf } from './text-format.js';
 import { parseJsonText, planImport } from './import.js';
 import { COMMS_DIR, clientThread, isEmailPath, isEmailRecordPath, postMessage, readComms, setEmailSummary, setHiddenFromClient } from './comms.js';
-import { cleanSubject, discardDraft, editDraft, listDrafts, readDraft, splitSubject, writeDraft } from './drafts.js';
+import { cleanSubject, discardDraft, draftChannel, editDraft, listDrafts, readDraft, splitSubject, writeDraft } from './drafts.js';
+import { DEFAULT_CHANNEL, channelDef, checkUrl, isThreadKey, normalizeChannel, resolveChannel, threadKey } from './channels.js';
 import { emptyTrash, listTrash, moveToTrash, restoreFromTrash } from './trash.js';
 import { TASKS_DIR, TASK_FILE, TASK_OUTPUT_FILE, applyTaskUpdate, createTaskRecord, environmentLabel, isTaskId, isTerminalState, taskDirName, taskOutputText, taskStateLabel, taskSummary, taskTarget } from './tasks.js';
 import { CHECKLIST_FILE, CHECKLISTS_RETIRED, checklistItemStatus, findItem, norm, parseChecklist, removeChecklistItems } from './checklist.js';
@@ -469,11 +470,34 @@ export class Folio {
   }
 
   /**
-   * Draft a message to the client, for a person to approve and send (sendDraft). `to`: "client" (every client CC
-   * when it is sent) or CC keys or addresses. Nothing is sent. Returns { path, draft }.
+   * Draft a message to the client, for a person to approve and send (sendDraft). `to`: "client" (every client CC,
+   * or the channel's thread, when it is sent) or CC keys or addresses. `channel`: the client channel it is written for
+   * (SPEC 5.7.5); hosts pass the one the folio resolves to with its folders (mergeContext), and without it the
+   * folio's own `channel` is used, else email. Nothing is sent. Returns { path, draft }.
    */
-  draftClientMessage(text, { subject, to = 'client', attachments = [], actor = defaultActor, via = 'folio-lib' } = {}) {
-    return writeDraft(this, { subject, text, to, attachments, actor, via });
+  async draftClientMessage(text, { subject, to = 'client', attachments = [], actor = defaultActor, via = 'folio-lib', channel } = {}) {
+    const ch = channel ? normalizeChannel(channel).type : (await this.manifest()).manifest.channel?.type || DEFAULT_CHANNEL;
+    return writeDraft(this, { subject, text, to, attachments, actor, via, channel: ch });
+  }
+
+  // ---- the client channel (channels.js, SPEC 5.7.5) ---------------------------
+
+  /**
+   * Set where this folio's client is talked to: { type, name?, ref?, workspace? } ("asana", with the task's link in
+   * `ref`), or null to go back to what its folders say (else email). Recorded like any change to folio.json.
+   */
+  async setChannel(channel, { actor = defaultActor, via = 'folio-lib' } = {}) {
+    const next = channel === null || channel === undefined || channel === '' ? undefined : normalizeChannel(channel);
+    return this.updateManifest({ channel: next }, { actor, via });
+  }
+
+  /**
+   * The folio's channel resolved with its folders' (`layers`: [{ path, channel }], top first): see resolveChannel.
+   * Without layers, its own setting, else email.
+   */
+  async channel(layers = []) {
+    const { manifest } = await this.manifest();
+    return resolveChannel(layers, manifest.channel || null);
   }
 
   editDraft(path, { subject, text, to, actor = defaultActor } = {}) {
@@ -499,7 +523,7 @@ export class Folio {
     const saved = splitSubject(d.text, d.subject);
     const given = text !== undefined && String(text).trim() ? splitSubject(String(text), subject) : { subject: subject !== undefined ? cleanSubject(subject) : '', text: saved.text };
     const subj = given.subject || (subject === undefined ? saved.subject : '');
-    const keys = await this.clientRecipients(to ?? d.to ?? 'client');
+    const keys = await this.clientRecipients(to ?? d.to ?? 'client', { channel: draftChannel(d) });
     if (!given.text || !String(given.text).trim()) throw new ValidationError('A message cannot be empty');
     const delivery = typeof deliver === 'function' ? await deliver({ subject: subj || null, text: given.text, to: keys, attachments: d.attachments || [] }) : null;
     const r = await this.post('comment', given.text, { subject: subj, attachments: d.attachments || [], actor, via, to: keys, drafted: { by: d.author || null, at: d.at }, delivery });
@@ -509,20 +533,24 @@ export class Folio {
   }
 
   /**
-   * A draft that was sent some other way (from someone's own mail, pasted into a chat): it is recorded as the
-   * message the client was sent, so the draft no longer waits for approval and the client's side of the thread
-   * reads right. Nothing is delivered. `at`: when it was sent (default now; not in the future); `how`: how it was
-   * sent ("email from marisa@...", "Slack"); `note`: anything else the team should know. `subject`, `text` and `to`
-   * as in sendDraft, for what was actually sent. `awaitReply`: the folio now waits on the client (awaitClient).
-   * Returns post()'s { path, message } with `draft`.
+   * A draft a person or agent posted to the client themselves (on a manual channel: pasted as a comment on the Asana
+   * task, sent from their own mail): it is recorded as the message the client was sent, so the draft no longer waits
+   * and the client's side of the thread reads right. Nothing is delivered. `at`: when it was posted (default now;
+   * not in the future); `ref`: the link to it where it was posted (the Asana comment); `how`: how, in words ("from
+   * my own mail"); `note`: anything else the team should know. `channel`: where it went, when not the draft's own.
+   * `subject`, `text` and `to` as in sendDraft, for what was actually posted. `awaitReply`: the folio now waits on
+   * the client (awaitClient). Recorded as `delivery: { channel, mode: "manual", state: "sent_outside", sent_at,
+   * recorded_at, ref?, how?, note? }`. Returns post()'s { path, message } with `draft`.
    */
-  async markDraftSent(path, { at = null, how = null, note = null, subject, text, to, actor = defaultActor, via = 'folio-lib', awaitReply = false } = {}) {
+  async markDraftSent(path, { at = null, how = null, note = null, ref = null, channel = null, subject, text, to, actor = defaultActor, via = 'folio-lib', awaitReply = false } = {}) {
     const cur = await readDraft(this, path);
     const d = cur.draft;
+    const ch = channel ? normalizeChannel(channel).type : draftChannel(d);
     const saved = splitSubject(d.text, d.subject);
     const given = text !== undefined && String(text).trim() ? splitSubject(String(text), subject) : { subject: subject !== undefined ? cleanSubject(subject) : '', text: saved.text };
-    const subj = given.subject || (subject === undefined ? saved.subject : '');
-    const keys = await this.clientRecipients(to ?? d.to ?? 'client');
+    const subj = channelDef(ch).subject ? given.subject || (subject === undefined ? saved.subject : '') : '';
+    const keys = await this.clientRecipients(to ?? (ch === draftChannel(d) ? d.to : null) ?? 'client', { channel: ch });
+    const link = checkUrl(ref, 'ref');
     let when = this.now();
     if (at) {
       const t = Date.parse(at);
@@ -531,7 +559,7 @@ export class Folio {
       when = new Date(t).toISOString();
     }
     const clip = (s, n) => (s === null || s === undefined || !String(s).trim() ? null : scrubText(String(s).replace(/\s+/g, ' ').trim()).text.slice(0, n));
-    const delivery = { channel: 'outside', state: 'sent_outside', sent_at: when, recorded_at: this.now(), ...(clip(how, 200) ? { how: clip(how, 200) } : {}), ...(clip(note, 2000) ? { note: clip(note, 2000) } : {}) };
+    const delivery = { channel: ch, mode: 'manual', state: 'sent_outside', sent_at: when, recorded_at: this.now(), ...(link ? { ref: link } : {}), ...(clip(how, 200) ? { how: clip(how, 200) } : {}), ...(clip(note, 2000) ? { note: clip(note, 2000) } : {}) };
     const r = await this.post('comment', given.text, { subject: subj, attachments: d.attachments || [], actor, via, at: when, to: keys, drafted: { by: d.author || null, at: d.at }, delivery });
     await this.fs.remove(cur.path).catch(() => {});
     const waiting = awaitReply ? await this.awaitClient({ actor, via }) : null;
@@ -561,6 +589,37 @@ export class Folio {
     const { manifest } = await this.manifest();
     if (manifest.waiting_on !== 'client') return null;
     return this.updateManifest({ waiting_on: undefined, ...(manifest.status ? { status: 'active' } : {}) }, { actor, via });
+  }
+
+  /**
+   * What the client wrote on a channel Folio does not read itself (an Asana comment, a Slack message), copied in by a
+   * person or agent, so the conversation and its timing are whole: it is on the client thread (direction in) and
+   * the client's answer reopens a folio that waited on them (clientAnswered). `from`: who wrote it ({ name, id? } or
+   * a name). `channel`: where (default the folio's own, else email); `at`: when they wrote it (not in the future);
+   * `ref`: the link to it there (also how a second copy is recognised and not stored twice). The person or agent
+   * who copied it in is recorded in `from_client.recorded_by`. Returns post()'s { path, message, duplicate? } with
+   * `waiting_on` cleared when it was.
+   */
+  async recordClientReply(text, { from, channel = null, at = null, ref = null, attachments = [], actor = defaultActor, via = 'folio-lib' } = {}) {
+    if (!text || !String(text).trim()) throw new ValidationError('Give what the client wrote');
+    const ch = channel ? normalizeChannel(channel).type : (await this.manifest()).manifest.channel?.type || DEFAULT_CHANNEL;
+    const who = typeof from === 'string' ? { name: from } : from || {};
+    const name = String(who.name || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    const id = String(who.id || who.email || '').trim().slice(0, 200);
+    if (!name && !id) throw new ValidationError('Say who wrote it (`from`: their name)');
+    const link = checkUrl(ref, 'ref');
+    let when = null;
+    if (at) {
+      const t = Date.parse(at);
+      if (Number.isNaN(t)) throw new ValidationError('`at` is not a date');
+      if (t > Date.parse(this.now()) + 60_000) throw new ValidationError('`at` cannot be in the future');
+      when = new Date(t).toISOString();
+    }
+    const author = { type: 'person', channel: ch, id: id || name, ...(name ? { name } : {}) };
+    const r = await postMessage(this, { kind: 'comment', text, attachments, actor: author, via, at: when, ref: link ? { channel: ch, id: link } : null, fromClient: { channel: ch, recorded_by: actor, recorded_at: this.now(), ...(link ? { ref: link } : {}) } });
+    if (r.duplicate) return r;
+    const answered = await this.clientAnswered({ actor, via });
+    return { ...r, ...(answered ? { waiting_on: null } : {}) };
   }
 
   /**
@@ -610,8 +669,15 @@ export class Folio {
     return null;
   }
 
-  /** The keys of the client CCs `to` names: "client" or true for all of them, else keys or addresses. */
-  async clientRecipients(to) {
+  /**
+   * Who a message to the client goes to, as keys: "client" or true means everyone on the channel, which is every
+   * client CC for a channel addressed to contacts (email), and the channel's thread ("thread:asana") for one
+   * addressed to a place (an Asana task). Otherwise CC keys or addresses, or thread keys. `channel`: the message's
+   * channel (default email).
+   */
+  async clientRecipients(to, { channel = DEFAULT_CHANNEL } = {}) {
+    const def = channelDef(channel);
+    if ((to === true || to === 'client' || to === 'all') && def.to === 'thread') return [threadKey(def.id)];
     const { manifest } = await this.manifest();
     const clients = (manifest.cc || []).filter((c) => ccAudience(c) === 'client');
     if (to === true || to === 'client' || to === 'all') {
@@ -623,6 +689,7 @@ export class Folio {
     return [
       ...new Set(
         want.map((w) => {
+          if (isThreadKey(w)) return w;
           const hit = clients[ccIndex(clients, w)];
           if (!hit) {
             const team = (manifest.cc || []).find((c) => ccKey(c) === w);
@@ -1270,6 +1337,7 @@ export class Folio {
       repositories: (manifest.repositories || []).map(describeRepository),
       flows: (manifest.flows || []).map((f) => ({ ...f })),
       cc: (manifest.cc || []).map((c) => ({ ...c, audience: ccAudience(c), key: ccKey(c), integration_state: 'reference_only' })),
+      channel: resolveChannel([], manifest.channel || null),
       connections: (manifest.connections || []).map((c) => ({ ...c, integration_state: 'reference_only' })),
       contacts: (manifest.contacts || []).map((c) => ({ ...c })),
       // An old checklist not yet turned into sub-folios (checklistToFolios).

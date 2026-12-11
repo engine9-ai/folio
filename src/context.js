@@ -1,6 +1,7 @@
 import { ValidationError } from './errors.js';
 import { emailAddress } from './email.js';
 import { findCredentials } from './privacy.js';
+import { normalizeChannel, resolveChannel } from './channels.js';
 
 /**
  * Context for the work in a folder (SPEC 3.1.3): what an agent or a new teammate needs on every piece of work for a
@@ -15,6 +16,7 @@ import { findCredentials } from './privacy.js';
  *                      { "type": "luminate", "alias": "hfhi-lo", "role": "destination", "site": "hfhi", "credentials": "1Password: Clients/HFHI LO admin" } ],
  *     "contacts": [ { "name": "Tim Thornburg", "email": "tim@example.org", "role": "VP Data", "answers": "file layouts, test data" } ],
  *     "client_approvers": ["chris@example.com"],
+ *     "channel": { "type": "asana", "name": "M+R Asana" },
  *     "updated_at", "updated_by" }
  *
  * A connection is a reference, like a folio's (folio.json `connections`): type and alias, then whatever names it
@@ -22,7 +24,8 @@ import { findCredentials } from './privacy.js';
  * Folders inherit from the folders above them; a nearer folder's connection with the same alias wins, and a folio's
  * own `connections` win over them all. A folio is a folder too: its folio.json may hold `contacts` of its own, merged
  * with (and, for the same email, replacing) those of the folders above it. `client_approvers`, when set, are the only people who may send messages to
- * the client from folios inside (SPEC 5.7.3).
+ * the client from folios inside (SPEC 5.7.3). `channel` is where the client is talked to (SPEC 5.7.5, channels.js),
+ * for every folio inside that does not say otherwise.
  */
 
 export const FOLDER_FILE = 'folder.json';
@@ -120,7 +123,7 @@ export function changeContacts(current = [], { contacts: add = [], remove_contac
   return normalizeContacts(contacts);
 }
 
-/** A folder's context, checked: { format, connections, contacts, client_approvers }. */
+/** A folder's context, checked: { format, connections, contacts, client_approvers, channel? }. */
 export function normalizeFolderContext(input = {}) {
   const conns = [].concat(input.connections || []);
   if (conns.length > MAX_CONNECTIONS) throw new ValidationError(`At most ${MAX_CONNECTIONS} connections`);
@@ -130,13 +133,15 @@ export function normalizeFolderContext(input = {}) {
     if (aliases.has(c.alias.toLowerCase())) throw new ValidationError(`Two connections are called ${c.alias}`);
     aliases.add(c.alias.toLowerCase());
   }
-  return { format: FOLDER_FORMAT, connections, contacts: normalizeContacts(input.contacts), client_approvers: emails(input.client_approvers, 'client_approvers') };
+  const channel = input.channel ? normalizeChannel(input.channel) : null;
+  return { format: FOLDER_FORMAT, connections, contacts: normalizeContacts(input.contacts), client_approvers: emails(input.client_approvers, 'client_approvers'), ...(channel ? { channel } : {}) };
 }
 
 /**
  * Apply a change to a folder's context: `connections` (add or replace by alias), `remove_connections` (aliases),
  * `contacts` (add or replace by email, else by name), `remove_contacts` (emails or names), `client_approvers`
- * (the whole list; [] clears it). Returns the new context.
+ * (the whole list; [] clears it), `channel` (the client channel for folios inside; null clears it). Returns the new
+ * context.
  */
 export function changeFolderContext(current = {}, patch = {}) {
   const cur = normalizeFolderContext(current);
@@ -148,7 +153,8 @@ export function changeFolderContext(current = {}, patch = {}) {
   }
   const contacts = changeContacts(cur.contacts, patch);
   const client_approvers = patch.client_approvers !== undefined ? patch.client_approvers : cur.client_approvers;
-  return normalizeFolderContext({ connections, contacts, client_approvers });
+  const channel = patch.channel !== undefined ? patch.channel || null : cur.channel || null;
+  return normalizeFolderContext({ connections, contacts, client_approvers, channel });
 }
 
 /** How near a connection was set: the folio's own first, then the deepest folder. */
@@ -207,10 +213,11 @@ export function setAccountIn(connections = [], { account_id, parent_account_id }
  * The context a folio works in: its folders' contexts, nearest last (`layers`: [{ path, context, agents }], top
  * first, where `agents` is true when that folder has an AGENTS.md; a folio above it is a layer too, with its own
  * connections and contacts), then the folio's own connections, contacts and AGENTS.md. Contacts merge by email (else
- * name), the nearest winning. Returns { connections, contacts, client_approvers, agents, account, slots: { set, unset } }, each connection and
- * contact with `from` (the folder it was set on, or "folio"). `account` is resolveAccount() of the connections.
+ * name), the nearest winning. Returns { connections, contacts, client_approvers, agents, account, channel, slots: { set, unset } }, each connection and
+ * contact with `from` (the folder it was set on, or "folio"). `account` is resolveAccount() of the connections;
+ * `channel` is resolveChannel() of the layers' channels and the folio's own (`channel`).
  */
-export function mergeContext(layers = [], { connections: own = [], contacts: ownContacts = [], agents: ownAgents = false, path = null } = {}) {
+export function mergeContext(layers = [], { connections: own = [], contacts: ownContacts = [], agents: ownAgents = false, path = null, channel: ownChannel = null } = {}) {
   const byAlias = new Map();
   const contacts = new Map();
   let client_approvers = [];
@@ -231,6 +238,7 @@ export function mergeContext(layers = [], { connections: own = [], contacts: own
   if (ownAgents) agents.push({ path: AGENTS_FILE, from: 'folio', ...(path ? { folder: path } : {}) });
   const merged = { connections: [...byAlias.values()], contacts: [...contacts.values()], client_approvers, approvers_from, agents };
   merged.account = resolveAccount(merged.connections);
+  merged.channel = resolveChannel(layers.map((l) => ({ path: l.path, channel: l.context?.channel })), ownChannel);
   const set = [];
   const unset = [];
   for (const s of CONTEXT_SLOTS) (s.test(merged) ? set : unset).push(s.key);

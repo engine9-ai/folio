@@ -24,6 +24,9 @@ import { authorChannel, ccAudience, ccKey, findCc } from './cc.js';
  *   { "at", "kind", "author": { type, id, name?, on_behalf_of?, channel?, workspace? }, "via", "text",
  *     "attachments"?: [paths], "imported"?: { source, author, at }, "ref"?: { channel, id }, "task"?: "tasks/<dir>" }
  * `task` says the message is about one of the folio's tasks (tasks.js): its start, or how it ended.
+ * `from_client` ({ channel, recorded_by, recorded_at }) marks what the client wrote on a channel Folio does not read
+ * itself (an Asana comment, a Slack message), copied in by a person or agent (folio.recordClientReply): it is on the
+ * client thread, direction in, credited to the client (`author`), with who copied it in.
  *
  * Two audiences (cc.js). A message with no `to` is for the team: everyone who can open the folio, and the CCs on
  * its team list. `to: [cc keys]` makes it a message to the client: sent to exactly those client CCs (and seen by
@@ -86,10 +89,11 @@ export function messageName(at, text, kind) {
  * Write a message to comms/. Text is scrubbed of card numbers and credentials (spec 3.7). Returns
  * { path, message, removed? }.
  */
-export async function postMessage(folio, { kind = 'comment', subject = null, text, attachments = [], actor, via = 'folio-lib', at = null, imported = null, ref = null, to = null, task = null, drafted = null, repliedOutside = false, delivery = null }) {
+export async function postMessage(folio, { kind = 'comment', subject = null, text, attachments = [], actor, via = 'folio-lib', at = null, imported = null, ref = null, to = null, task = null, drafted = null, repliedOutside = false, delivery = null, fromClient = null }) {
   if (!MESSAGE_KINDS.includes(kind)) throw new ValidationError(`A message is one of ${MESSAGE_KINDS.join(', ')}`);
   if (!text || !String(text).trim()) throw new ValidationError('A message cannot be empty');
-  if (to !== null && (!Array.isArray(to) || !to.length || to.some((k) => typeof k !== 'string' || !k))) throw new ValidationError('`to` lists the keys of the client CCs a message goes to');
+  if (to !== null && (!Array.isArray(to) || !to.length || to.some((k) => typeof k !== 'string' || !k))) throw new ValidationError('`to` lists the keys of the client CCs (or the channel thread) a message goes to');
+  if (to && fromClient) throw new ValidationError('A message is either to the client or from them');
   const { text: clean, removed, total } = scrubText(String(text));
   const when = at || folio.now();
   const message = {
@@ -107,6 +111,7 @@ export async function postMessage(folio, { kind = 'comment', subject = null, tex
     ...(drafted ? { drafted } : {}),
     ...(repliedOutside ? { replied_outside: true } : {}),
     ...(delivery && typeof delivery === 'object' ? { delivery } : {}),
+    ...(fromClient && typeof fromClient === 'object' ? { from_client: fromClient } : {}),
   };
   let name = messageName(when, clean, kind);
   if (ref) {
@@ -252,7 +257,7 @@ export async function readComms(folio, { limit = 200, maxChars = 4000, read, cc 
       continue;
     }
     const text = String(m.text || '');
-    items.push({ kind, path, at: m.at || dateFromName(path), author: m.author || { type: 'unknown' }, via: m.via, ...(m.subject ? { subject: String(m.subject) } : {}), text: text.slice(0, maxChars), ...(text.length > maxChars ? { truncated: true } : {}), ...(m.attachments ? { attachments: m.attachments } : {}), ...(Array.isArray(m.to) && m.to.length ? { to: m.to.map(String) } : {}), ...(m.imported ? { imported: m.imported } : {}), ...(m.task ? { task: m.task } : {}), ...(m.drafted ? { drafted: m.drafted } : {}), ...(m.replied_outside ? { replied_outside: true } : {}), ...(m.delivery ? { delivery: m.delivery } : {}) });
+    items.push({ kind, path, at: m.at || dateFromName(path), author: m.author || { type: 'unknown' }, via: m.via, ...(m.subject ? { subject: String(m.subject) } : {}), text: text.slice(0, maxChars), ...(text.length > maxChars ? { truncated: true } : {}), ...(m.attachments ? { attachments: m.attachments } : {}), ...(Array.isArray(m.to) && m.to.length ? { to: m.to.map(String) } : {}), ...(m.imported ? { imported: m.imported } : {}), ...(m.task ? { task: m.task } : {}), ...(m.drafted ? { drafted: m.drafted } : {}), ...(m.replied_outside ? { replied_outside: true } : {}), ...(m.delivery ? { delivery: m.delivery } : {}), ...(m.from_client ? { from_client: m.from_client } : {}) });
   }
   // Credit messages from the folio's CCs: an email from a CC'd address, a reply from a CC'd Slack channel.
   if (cc.length)
@@ -274,11 +279,12 @@ export async function readComms(folio, { limit = 200, maxChars = 4000, read, cc 
  * Which thread an item is in. Sent to client CCs: client, out. From a client CC: client, in. An email from anyone
  * not on the team: client, in (the ticket that started it, a forwarded complaint). An email from the team to someone
  * outside it, with the folio CC'd (a reply sent from someone's own mail): client, out. A note that the client was
- * answered outside Folio (replied_outside) stays with the team but counts as a reply for the timing. Everything
- * else: team.
+ * answered outside Folio (replied_outside) stays with the team but counts as a reply for the timing. What the
+ * client wrote on a manual channel, copied in (from_client): client, in. Everything else: team.
  */
 function threadOf(it, cc, team) {
   if (Array.isArray(it.to) && it.to.length) return { thread: 'client', direction: 'out' };
+  if (it.from_client) return { thread: 'client', direction: 'in' };
   if (it.kind === 'summary') return { thread: 'team' };
   if (it.replied_outside) return { thread: 'team', counts_as_reply: true };
   const hit = it.cc ? cc.find((c) => ccKey(c) === it.cc) : null;

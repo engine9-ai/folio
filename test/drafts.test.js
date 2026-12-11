@@ -162,7 +162,8 @@ test('a draft sent from someone’s own mail is marked sent: no longer awaiting 
   assert.equal(r.message.subject, 'SFTP access');
   assert.equal(r.message.at, '2026-11-12T14:00:00.000Z');
   assert.deepEqual(r.message.to, ['email:tim@acme.org']);
-  assert.equal(r.message.delivery.channel, 'outside');
+  assert.equal(r.message.delivery.channel, 'email');
+  assert.equal(r.message.delivery.mode, 'manual');
   assert.equal(r.message.delivery.how, 'Email from marisa@engine9.ai');
   assert.equal(r.message.drafted.by.id, 'agent:cursor');
   assert.equal(r.waiting_on, 'client');

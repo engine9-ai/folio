@@ -1,5 +1,6 @@
 import { validateRepositories } from './repositories.js';
 import { validateCc } from './cc.js';
+import { validateChannel } from './channels.js';
 import { validateFlows } from './flows.js';
 import { FOLIO_TYPES, RELATIONSHIP_TYPES, RESERVED_TYPES, RESERVED_TYPE_MESSAGE, isFolioId } from './relations.js';
 
@@ -110,5 +111,6 @@ export function validateManifest(m) {
   problems.push(...validateRepositories(m.repositories));
   problems.push(...validateFlows(m.flows));
   problems.push(...validateCc(m.cc));
+  problems.push(...validateChannel(m.channel));
   return problems;
 }

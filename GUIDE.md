@@ -158,10 +158,18 @@ to them. Never the team's notes, agents' reports, other files, tasks or history.
   and sends them from the folio's page ("Draft awaiting approval"), or tells the agent to send one with
   `folio_send_client`, a separate tool teams never allowlist. When the client's folder names client approvers,
   only they send.
-- **Sent a draft from your own mail?** Mark the draft **Sent outside Folio** (when, and how) instead of writing a
-  note beside it. The draft stops waiting for approval and becomes the message the client was sent.
-- Write messages to clients as you would an email from the team: they are signed by the team, not by you. Give
-  the subject line in `subject`, not as a "Subject:" line in the text.
+- **Sent a draft yourself?** Mark the draft **sent** (when, where, and the link to it) instead of writing a note
+  beside it. The draft stops waiting for approval and becomes the message the client was sent. Marking sent sends
+  nothing, so anyone who can write to the folio may do it, client approvers or not: a draft that was posted but
+  never marked misleads the next person following up.
+- **Write for the folio's client channel** (SPEC 5.7.5). Every folio has one, set on the client's folder or the
+  folio: email unless it says otherwise. Email is a whole email (greeting, sign-off, `subject` as its own field, not
+  a "Subject:" line). An Asana comment or a Slack message is not: no greeting, no sign-off, no subject, no "reply to
+  this email". Each channel has a compose skill; follow it.
+- **Manual channels.** Where Folio is not connected to the channel (Asana, Slack today), the message is posted
+  there by a person or by an agent with its own access, and then marked sent with the link to what was posted.
+  When the client answers there, copy their answer into the folio (**Log their reply**), so the folio shows they
+  answered and whose move it is.
 
 ### A folio without a status
 
