@@ -66,7 +66,9 @@ test('a donor export is summarised in sources/data and held, not stored', async 
   const text = JSON.stringify(s);
   assert.doesNotMatch(text, /maria0@example\.org|Lopez|867-1000/, 'no personal data in the summary');
   assert.equal(s.sample[0].email, 'm***@***.org');
-  assert.equal(s.sample[0].notes, 'Called, said "thanks"');
+  // A free-text column named like notes may hold names (pii-classifier 1.2.0, FREE_TEXT_FIELD), so it is masked.
+  assert.deepEqual(field('notes').pii.types, ['PERSON_NAME']);
+  assert.notEqual(s.sample[0].notes, 'Called, said "thanks"');
 
   // Provenance, and a second drop of the same bytes is recognised.
   const intake = (await fs.list('history/intake')).map(async (p) => JSON.parse((await fs.read(p)).text));

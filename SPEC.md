@@ -1404,6 +1404,5 @@ A successful folio stands on its own. The hosted application provides a pleasant
 | Automated GitHub retrieval | Not planned for v1 | Repository listing (3.2.1) is complete without it. |
 | Static website previews (7.3) | Blocked on a TODO | A separate registrable preview domain (see 7.4). |
 | Feedback forms, artifacts and decisions in the browser UI | After v1 core | The formats are specified and have examples; the interface follows. |
-| Publishing `@engine9/folio` to npm | After testing | Until then, depend on the GitHub repository. |
 | Reading spreadsheets, Parquet and compressed exports (8.4.1) | Held and summarised by name only | A parser that runs in Workers within memory limits. |
 | Text copies of `.msg` emails (3.7) | `.msg` files are stored unread | An Outlook message parser. |

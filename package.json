@@ -1,6 +1,6 @@
 {
   "name": "@engine9/folio",
-  "version": "1.17.1",
+  "version": "1.17.2",
   "description": "Utilities for working with folios: portable folder-based records of tickets, feedback, artifacts, decisions and evidence.",
   "type": "module",
   "license": "MIT",
@@ -32,6 +32,6 @@
     "url": "git+https://github.com/engine9-ai/folio.git"
   },
   "dependencies": {
-    "@engine9/pii-classifier": "github:engine9-ai/pii-classifier"
+    "@engine9/pii-classifier": "^1.2.0"
   }
 }

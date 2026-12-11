@@ -1,6 +1,6 @@
 # Folio
 
-**A folio is a folder.** Its files are the complete, portable record of a bounded piece of work: its status, the work inside it (folios inside folios), correspondence, decisions, feedback, artifacts and the git repositories involved. This repository holds the format specification, a guide to using folios, and a JavaScript library and CLI for working with folios (its one dependency is [`@engine9/pii-classifier`](https://github.com/engine9-ai/pii-classifier), itself dependency-free).
+**A folio is a folder.** Its files are the complete, portable record of a bounded piece of work: its status, the work inside it (folios inside folios), correspondence, decisions, feedback, artifacts and the git repositories involved. This repository holds the format specification, a guide to using folios, and a JavaScript library and CLI for working with folios (its one dependency is [`@engine9/pii-classifier`](https://www.npmjs.com/package/@engine9/pii-classifier), itself dependency-free).
 
 - [`GUIDE.md`](GUIDE.md): **how to use folios**: what they are for, where things go, and what they must not hold (credentials, card and bank numbers, other people's personal data, codebases).
 - [`SPEC.md`](SPEC.md): the product and format specification (living document).
@@ -8,7 +8,11 @@
 - [`examples/`](examples): real folio folders. `support-request` is the smallest useful folio; `website-refresh` has folios inside folios, blockers, a decision, a feedback response and an artifact.
 - Hosted service: [`folio-server`](https://github.com/engine9-ai/folio-server), live at `folio.engine9.ai`.
 
-Not yet on npm. Until then, depend on the repository (`"@engine9/folio": "github:engine9-ai/folio"`); it pulls `@engine9/pii-classifier` from GitHub the same way.
+```bash
+npm install @engine9/folio
+```
+
+MIT licensed ([LICENSE](LICENSE)).
 
 ## CLI
 
