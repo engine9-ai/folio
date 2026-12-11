@@ -19,6 +19,12 @@ import slack from './channels/slack.js';
  * `type` is the channel's id, `name` what the team calls this place ("M+R Asana"), `ref` the link to the thread
  * itself (the task, the Slack thread), `workspace` the workspace when it matters. No channel anywhere: email.
  *
+ * One channel, and one thread, per folio. A folio talks to its client in exactly one place: its channel, and for a
+ * channel with threads (an Asana task, a Slack thread) exactly one, its `ref`. Every draft and message of the folio
+ * uses them; nothing names another task per message. Work that needs a second channel or task is a sub-folio with
+ * its own. So `ref` is set only on a folio, never on a folder, and is never inherited: a folder (or a folio above)
+ * passes on the channel's type and name only.
+ *
  * The channel is a reference, like a CC or a repository: nothing in the library sends anything. Whether a host can
  * deliver to a channel itself ("connected") or a person or agent posts there and marks the message sent ("manual")
  * is the host's business, never the folio's.
@@ -110,6 +116,23 @@ export function normalizeChannel(input) {
   return { type, ...(name ? { name } : {}), ...(ref ? { ref } : {}), ...(workspace ? { workspace } : {}) };
 }
 
+/** A folder's channel: as normalizeChannel, without `ref` (a task or thread belongs to one folio). */
+export function normalizeFolderChannel(input) {
+  const c = normalizeChannel(input);
+  if (c.ref) throw new ValidationError('A task or thread belongs to one folio: set its link (ref) on the folio. A folder names only the channel (type, name)');
+  return c;
+}
+
+/**
+ * Refuse a draft written for another channel than the folio's: one channel per folio. `draftType` is the draft's
+ * channel, `channel` the folio's (resolved, or a type).
+ */
+export function checkSameChannel(draftType, channel) {
+  const want = typeof channel === 'string' ? channel : channel?.type || DEFAULT_CHANNEL;
+  const have = String(draftType || DEFAULT_CHANNEL);
+  if (have !== want) throw new ValidationError(`This draft was written for ${channelDef(have).label}, but this folio talks to its client on ${channelDef(want).label}. A folio has one channel: discard the draft and write it again for ${channelDef(want).label}, or change the folio's channel back.`);
+}
+
 /** Problems with a folio.json `channel`, as validateManifest reports them. */
 export function validateChannel(channel) {
   if (channel === undefined) return [];
@@ -140,7 +163,8 @@ export function resolveChannel(layers = [], own = null) {
     }
     cur = cur && cur.type === n.type ? { ...cur, ...n, from: cur.from } : { ...n, from };
   };
-  for (const l of layers || []) apply(l?.channel, l?.path ?? null);
+  // A thread belongs to one folio: what is above passes on its channel, never its task or thread.
+  for (const l of layers || []) apply(l?.channel ? { ...l.channel, ref: undefined } : null, l?.path ?? null);
   apply(own, 'folio');
   const out = cur || { type: DEFAULT_CHANNEL, from: null, default: true };
   const def = channelDef(out.type);

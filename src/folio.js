@@ -15,7 +15,7 @@ import { TEXT_FORMATS, textFormatOf } from './text-format.js';
 import { parseJsonText, planImport } from './import.js';
 import { COMMS_DIR, clientThread, isEmailPath, isEmailRecordPath, postMessage, readComms, setEmailSummary, setHiddenFromClient } from './comms.js';
 import { cleanSubject, discardDraft, draftChannel, editDraft, listDrafts, readDraft, splitSubject, writeDraft } from './drafts.js';
-import { DEFAULT_CHANNEL, channelDef, checkUrl, isThreadKey, normalizeChannel, resolveChannel, threadKey } from './channels.js';
+import { DEFAULT_CHANNEL, channelDef, checkSameChannel, checkUrl, isThreadKey, normalizeChannel, resolveChannel, threadKey } from './channels.js';
 import { emptyTrash, listTrash, moveToTrash, restoreFromTrash } from './trash.js';
 import { TASKS_DIR, TASK_FILE, TASK_OUTPUT_FILE, applyTaskUpdate, createTaskRecord, environmentLabel, isTaskId, isTerminalState, taskDirName, taskOutputText, taskStateLabel, taskSummary, taskTarget } from './tasks.js';
 import { CHECKLIST_FILE, CHECKLISTS_RETIRED, checklistItemStatus, findItem, norm, parseChecklist, removeChecklistItems } from './checklist.js';
@@ -517,9 +517,11 @@ export class Folio {
    * draft stays, so a message is never shown as sent when it was not.
    * Returns post()'s { path, message } with `draft` (the path it came from).
    */
-  async sendDraft(path, { subject, text, to, actor = defaultActor, via = 'folio-lib', deliver = null, awaitReply = false } = {}) {
+  async sendDraft(path, { subject, text, to, actor = defaultActor, via = 'folio-lib', deliver = null, awaitReply = false, channel = null } = {}) {
     const cur = await readDraft(this, path);
     const d = cur.draft;
+    // One channel per folio (SPEC 5.7.5): `channel`, the folio's, when the host passes it.
+    if (channel) checkSameChannel(draftChannel(d), channel);
     const saved = splitSubject(d.text, d.subject);
     const given = text !== undefined && String(text).trim() ? splitSubject(String(text), subject) : { subject: subject !== undefined ? cleanSubject(subject) : '', text: saved.text };
     const subj = given.subject || (subject === undefined ? saved.subject : '');
@@ -533,24 +535,28 @@ export class Folio {
   }
 
   /**
-   * A draft a person or agent posted to the client themselves (on a manual channel: pasted as a comment on the Asana
-   * task, sent from their own mail): it is recorded as the message the client was sent, so the draft no longer waits
-   * and the client's side of the thread reads right. Nothing is delivered. `at`: when it was posted (default now;
-   * not in the future); `ref`: the link to it where it was posted (the Asana comment); `how`: how, in words ("from
-   * my own mail"); `note`: anything else the team should know. `channel`: where it went, when not the draft's own.
-   * `subject`, `text` and `to` as in sendDraft, for what was actually posted. `awaitReply`: the folio now waits on
-   * the client (awaitClient). Recorded as `delivery: { channel, mode: "manual", state: "sent_outside", sent_at,
-   * recorded_at, ref?, how?, note? }`. Returns post()'s { path, message } with `draft`.
+   * A draft a person or agent posted to the client themselves (on a manual channel: pasted as a comment on the
+   * folio's Asana task, sent from their own mail): it is recorded as the message the client was sent, so the draft no
+   * longer waits and the client's side of the thread reads right. Nothing is delivered. It went to the folio's one
+   * channel and thread (SPEC 5.7.5): `channel` is the folio's, resolved with its folders (hosts pass it; default the
+   * folio's own setting, else email), and a draft written for another channel is refused. `at`: when it was posted
+   * (default now; not in the future); `how`: how, in words ("from my own mail"); `note`: anything else the team
+   * should know. `subject`, `text` and `to` as in sendDraft, for what was actually posted. `awaitReply`: the folio
+   * now waits on the client (awaitClient). Recorded as `delivery: { channel, mode: "manual", state: "sent_outside",
+   * sent_at, recorded_at, ref?, how?, note? }`, `ref` being the folio's thread. Returns post()'s { path, message }
+   * with `draft`.
    */
-  async markDraftSent(path, { at = null, how = null, note = null, ref = null, channel = null, subject, text, to, actor = defaultActor, via = 'folio-lib', awaitReply = false } = {}) {
+  async markDraftSent(path, { at = null, how = null, note = null, channel = null, subject, text, to, actor = defaultActor, via = 'folio-lib', awaitReply = false } = {}) {
     const cur = await readDraft(this, path);
     const d = cur.draft;
-    const ch = channel ? normalizeChannel(channel).type : draftChannel(d);
+    const folioChannel = channel && typeof channel === 'object' ? channel : channel ? { type: normalizeChannel(channel).type } : (await this.manifest()).manifest.channel || { type: DEFAULT_CHANNEL };
+    checkSameChannel(draftChannel(d), folioChannel);
+    const ch = draftChannel(d);
     const saved = splitSubject(d.text, d.subject);
     const given = text !== undefined && String(text).trim() ? splitSubject(String(text), subject) : { subject: subject !== undefined ? cleanSubject(subject) : '', text: saved.text };
     const subj = channelDef(ch).subject ? given.subject || (subject === undefined ? saved.subject : '') : '';
-    const keys = await this.clientRecipients(to ?? (ch === draftChannel(d) ? d.to : null) ?? 'client', { channel: ch });
-    const link = checkUrl(ref, 'ref');
+    const keys = await this.clientRecipients(to ?? d.to ?? 'client', { channel: ch });
+    const link = folioChannel.ref ? checkUrl(folioChannel.ref, 'channel.ref') : null;
     let when = this.now();
     if (at) {
       const t = Date.parse(at);
@@ -595,8 +601,9 @@ export class Folio {
    * What the client wrote on a channel Folio does not read itself (an Asana comment, a Slack message), copied in by a
    * person or agent, so the conversation and its timing are whole: it is on the client thread (direction in) and
    * the client's answer reopens a folio that waited on them (clientAnswered). `from`: who wrote it ({ name, id? } or
-   * a name). `channel`: where (default the folio's own, else email); `at`: when they wrote it (not in the future);
-   * `ref`: the link to it there (also how a second copy is recognised and not stored twice). The person or agent
+   * a name). `channel`: the folio's channel (hosts pass it, resolved with its folders; default the folio's own,
+   * else email); `at`: when they wrote it (not in the future); `ref`: the link to their message (a comment on the
+   * folio's task), also how a second copy is recognised and not stored twice. The person or agent
    * who copied it in is recorded in `from_client.recorded_by`. Returns post()'s { path, message, duplicate? } with
    * `waiting_on` cleared when it was.
    */

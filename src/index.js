@@ -23,7 +23,7 @@ export {
   taskTarget,
 } from './tasks.js';
 export { DRAFTS_DIR, MAX_SUBJECT, draftChannel, isDraftPath, splitSubject } from './drafts.js';
-export { CHANNELS, CHANNEL_LIST, DEFAULT_CHANNEL, OTHER_CHANNEL, channelDef, channelLabel, describeChannel, isThreadKey, normalizeChannel, resolveChannel, threadKey, threadKeyChannel, validateChannel } from './channels.js';
+export { CHANNELS, CHANNEL_LIST, DEFAULT_CHANNEL, OTHER_CHANNEL, channelDef, channelLabel, checkSameChannel, describeChannel, isThreadKey, normalizeChannel, normalizeFolderChannel, resolveChannel, threadKey, threadKeyChannel, validateChannel } from './channels.js';
 export { TRASH_DIR, isTrashPath, trashRefusal } from './trash.js';
 export { AGENTS_FILE, CONTEXT_SLOTS, FOLDER_FILE, FOLDER_FORMAT, changeContacts, changeFolderContext, mergeContext, normalizeConnection, normalizeContact, normalizeContacts, normalizeFolderContext, resolveAccount, setAccountIn } from './context.js';
 export { MAX_FLOWS, normalizeFlow, removeFlowFrom, sameFlow, upsertFlowIn, validateFlows } from './flows.js';

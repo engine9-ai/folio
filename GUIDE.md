@@ -166,8 +166,11 @@ to them. Never the team's notes, agents' reports, other files, tasks or history.
   folio: email unless it says otherwise. Email is a whole email (greeting, sign-off, `subject` as its own field, not
   a "Subject:" line). An Asana comment or a Slack message is not: no greeting, no sign-off, no subject, no "reply to
   this email". Each channel has a compose skill; follow it.
+- **One channel and one task per folio.** The folio's channel and its task or thread (the Asana task link) are set
+  in the folio's details, and every message to the client goes there. Never post a folio's message to a different
+  task. Work that needs another task or channel is a sub-folio with its own.
 - **Manual channels.** Where Folio is not connected to the channel (Asana, Slack today), the message is posted
-  there by a person or by an agent with its own access, and then marked sent with the link to what was posted.
+  on the folio's task by a person or by an agent with its own access, and then marked sent.
   When the client answers there, copy their answer into the folio (**Log their reply**), so the folio shows they
   answered and whose move it is.
 

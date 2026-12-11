@@ -1,7 +1,7 @@
 import { ValidationError } from './errors.js';
 import { emailAddress } from './email.js';
 import { findCredentials } from './privacy.js';
-import { normalizeChannel, resolveChannel } from './channels.js';
+import { normalizeFolderChannel, resolveChannel } from './channels.js';
 
 /**
  * Context for the work in a folder (SPEC 3.1.3): what an agent or a new teammate needs on every piece of work for a
@@ -133,7 +133,7 @@ export function normalizeFolderContext(input = {}) {
     if (aliases.has(c.alias.toLowerCase())) throw new ValidationError(`Two connections are called ${c.alias}`);
     aliases.add(c.alias.toLowerCase());
   }
-  const channel = input.channel ? normalizeChannel(input.channel) : null;
+  const channel = input.channel ? normalizeFolderChannel(input.channel) : null;
   return { format: FOLDER_FORMAT, connections, contacts: normalizeContacts(input.contacts), client_approvers: emails(input.client_approvers, 'client_approvers'), ...(channel ? { channel } : {}) };
 }
 

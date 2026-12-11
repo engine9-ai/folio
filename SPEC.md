@@ -3,7 +3,7 @@
 
 > **Status.** This is the working specification as finalised in the 2 November 2026 product conversation. It supersedes the earlier draft. It remains a living document: where a decision here conflicts with an earlier idea, this document wins. Scope for the first release is in [section 19](#19-version-1-scope-and-deferred-work).
 >
-> **Changes on 11 December 2026 (client channels):** a folio has a **client channel** (5.7.5): where the conversation with the client happens (email, an Asana task, a Slack thread, ...), set on the client's folder or the folio (`channel`) and inherited, nearest winning; none set is email. Each channel is defined once (`src/channels/<id>.js`): whether its messages have a subject, whether they go to the client contacts or to one place (the task), and how a message for it is written. A host delivers to a channel itself (**connected**) or a person or agent posts there and marks the draft sent (**manual**). A draft is written for its folio's channel; a channel without subjects refuses one. `markDraftSent` records the channel it was posted to and a link to it (`delivery: { channel, mode: "manual", ref? }`); what the client wrote on a manual channel is copied in with `recordClientReply`, so the client thread and its timing stay whole. Marking a draft sent delivers nothing, so it is not limited to the client approvers (5.7.3).
+> **Changes on 11 December 2026 (client channels):** a folio has a **client channel** (5.7.5): where the conversation with the client happens (email, an Asana task, a Slack thread, ...), set on the client's folder or the folio (`channel`) and inherited, nearest winning; none set is email. Each channel is defined once (`src/channels/<id>.js`): whether its messages have a subject, whether they go to the client contacts or to one place (the task), and how a message for it is written. **One channel, and one task or thread, per folio**: every draft and message of a folio uses them, and work that needs another is a sub-folio. A host delivers to a channel itself (**connected**) or a person or agent posts there and marks the draft sent (**manual**). A draft is written for its folio's channel; a channel without subjects refuses one. `markDraftSent` records the folio's channel and thread (`delivery: { channel, mode: "manual", ref? }`); what the client wrote on a manual channel is copied in with `recordClientReply`, so the client thread and its timing stay whole. Marking a draft sent delivers nothing, so it is not limited to the client approvers (5.7.3).
 >
 > **Changes on 8 December 2026 (checklists are sub-folios):** checklists are retired (5.9). Each thing to tick off is a sub-folio, usually of type `action`; ticking it is its status (`completed`; unticked is `backlog`, or `active` when reopened). Adding to a checklist is refused with a pointer to sub-folios. Older README checklists are turned into sub-folios with `checklistToFolios`. A sub-folio inherits who can open its folio.
 >
@@ -676,10 +676,10 @@ remember (`drafts.js`):
   `folio.replyContext()` gives the client thread's newest Message-ID, References and subject, for threading.
 - **Sent outside Folio (marked sent).** A draft someone posted themselves (on a manual channel, 5.7.5: a comment
   on the Asana task; or from their own mail) is not left "awaiting approval" with a separate note beside it:
-  `folio.markDraftSent(path, { at?, ref?, how?, note?, channel?, subject?, text?, to? })` records it as the message
+  `folio.markDraftSent(path, { at?, how?, note?, channel?, subject?, text?, to? })` records it as the message
   the client was sent, at the time it was posted (`at`, never in the future), with `drafted` as for sendDraft and
   `delivery: { channel, mode: "manual", state: "sent_outside", sent_at, recorded_at, ref?, how?, note? }`, and
-  removes the draft. `channel` is the draft's own unless given; `ref` is the link to the message where it was posted.
+  removes the draft. `channel` is the folio's (the host passes it resolved with its folders), and `ref` its thread.
   Nothing is delivered. It is on the client thread (direction `out`), so the timing reads right and a client view
   shows it, because the client did receive it. Hosts do not pass a message with a `delivery` on to client CCs again.
   Messages marked sent before channels carry `delivery.channel: "outside"` and read as manual, channel unknown.
@@ -726,19 +726,27 @@ message goes to, how it is sent, and how the client's answers get back in.
   and the host's skill for composing one (`skill`). Built in: `email`, `asana`, `slack`. To add a channel, add its
   file and list it in `CHANNEL_LIST`; to remove one, take both away. A folio naming a channel that is no longer
   defined keeps working: it reads as that channel with the defaults of `other` (no subject, to its thread).
+- **One channel and one thread per folio (a firm rule).** A folio talks to its client in exactly one place: its
+  channel, and for a channel with threads (an Asana task, a Slack thread) exactly one thread, its `ref`. The thread
+  is part of the folio's settings, never of a message: every draft is written for it, every message is posted to
+  it, and nothing names another task per message. Work that needs a second channel or a second task is a
+  **sub-folio** with its own. A draft written for another channel than the folio's (the folio was moved from email
+  to Asana after it was drafted) is refused when sent or marked sent: it is written again for the folio's channel.
 - **Set on the folder, the folio or both.** `channel` in `folder.json` (3.1.3) or `folio.json`: `{ "type": "asana",
   "name": "M+R Asana", "ref": "<the task's link>", "workspace"? }`. `type` is the channel, `name` what the team calls
-  this place, `ref` the link to the thread itself (the task, the Slack thread). It is inherited like the rest of the
-  context, nearest winning: a nearer setting of the same type adds to the one above (the client's folder names
-  "M+R Asana", the folio its task), one of another type replaces it. Nothing set anywhere: email.
+  this place, `ref` the link to the folio's thread (the task, the Slack thread). The type and name are inherited like
+  the rest of the context, nearest winning: a nearer setting of the same type adds to the one above, one of another
+  type replaces it. **`ref` is set only on the folio and never inherited**: a folder refuses one, and a folio inside
+  another does not take its parent's task. Nothing set anywhere: email.
   `resolveChannel(layers, own)` (and `mergeContext`'s `channel`) gives the result, with `from`, `label` and the
   definition. `folio.setChannel()` sets a folio's own; null removes it. No credential or token for a channel belongs
   here: like a CC, the channel is a reference, not a connection.
 - **Connected or manual.** Whether Folio can deliver to a channel itself is the host's business, never the folio's
   (as for CCs, 5.7). On a **connected** channel the host sends a draft (`sendDraft` with `deliver`) and records what
   it did. On a **manual** channel a person or agent posts the message there with their own access (their own Asana
-  login or connector), then marks the draft sent (`markDraftSent` with `ref`, the link to what they posted). Email
-  is connected on a host that emails clients (folio-server with Gmail), manual otherwise. Adding a native
+  login or connector), then marks the draft sent (`markDraftSent`). Email
+  is connected on a host that emails clients (folio-server with Gmail), manual otherwise. The post goes to the
+  folio's own thread, so marking it sent needs no link: the message records the folio's `ref`. Adding a native
   integration later is a host change: folios, drafts and their history do not change.
 - **Drafts are written for the channel.** A draft records its channel (`channel`, absent for email). A channel
   without subjects refuses a subject or a "Subject:" line, so an email is not posted to Asana by mistake. Hosts hand
@@ -752,9 +760,9 @@ message goes to, how it is sent, and how the client's answers get back in.
   channel, id, name }`) with `from_client: { channel, recorded_by, recorded_at, ref? }`. It is on the client thread,
   direction `in`, so the timing reads right and a folio waiting on the client reopens (5.7.4). `ref`, the link to
   their message, also stops the same reply being copied in twice.
-- **Mixed cases.** A draft posted somewhere other than its channel (drafted for Asana, sent by email after all):
-  `markDraftSent` takes `channel`. A client who also emails the folio's address still lands on the client thread by
-  the email rules (5.7.1).
+- **A client who also emails** the folio's address still lands on the client thread by the email rules (5.7.1).
+  Answering them is a draft on the folio's channel; a conversation that has really moved to email is a change of
+  the folio's channel (or a sub-folio), not a message posted somewhere else.
 
 #### 5.7.2 What a client may see
 

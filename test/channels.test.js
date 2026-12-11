@@ -83,14 +83,13 @@ test('an Asana draft has no subject, goes to the task, and is marked posted with
   assert.equal(d.draft.channel, 'asana');
   assert.equal((await folio.drafts())[0].channel, 'asana');
   await assert.rejects(folio.editDraft(d.path, { subject: 'x', actor: staff }), ValidationError);
-  // No CCs: the task is who it goes to.
-  await assert.rejects(folio.markDraftSent(d.path, { actor: agent, ref: 'not a link' }), ValidationError);
-  const r = await folio.markDraftSent(d.path, { actor: agent, ref: `${TASK}/comment/1`, awaitReply: true });
+  // No CCs: the folio's task is who it goes to, and where it was posted.
+  const r = await folio.markDraftSent(d.path, { actor: agent, awaitReply: true });
   assert.deepEqual(r.message.to, [threadKey('asana')]);
   assert.equal(r.message.subject, undefined);
   assert.equal(r.message.delivery.channel, 'asana');
   assert.equal(r.message.delivery.mode, 'manual');
-  assert.equal(r.message.delivery.ref, `${TASK}/comment/1`);
+  assert.equal(r.message.delivery.ref, TASK);
   assert.equal(r.message.author.id, 'agent:claude');
   assert.equal(r.waiting_on, 'client');
   const item = (await folio.comms({ team })).find((m) => m.path === r.path);
@@ -135,9 +134,26 @@ test('email stays as it was: a draft with a subject, sent to the client CCs', as
   assert.deepEqual(r.message.to, ['email:tim@acme.org']);
   assert.equal(r.message.subject, 'SFTP');
   assert.equal(r.message.delivery.channel, 'email');
-  // Posted somewhere else than drafted for: the channel says so.
-  const d2 = await folio.draftClientMessage('Quick follow-up', { actor: agent });
-  const r2 = await folio.markDraftSent(d2.path, { actor: staff, channel: 'slack' });
-  assert.deepEqual(r2.message.to, [threadKey('slack')]);
-  assert.equal(r2.message.delivery.channel, 'slack');
+});
+
+test('one channel and one thread per folio: a task is never inherited, set on a folder, or swapped per message', async () => {
+  // A folder names the channel, never a task.
+  assert.throws(() => changeFolderContext({}, { channel: { type: 'asana', name: 'M+R Asana', ref: TASK } }), /belongs to one folio/);
+  // A folio above (or a folder) passes on the channel, not its task.
+  const r = resolveChannel([{ path: 'mrss/parent-folio', channel: { type: 'asana', name: 'M+R Asana', ref: TASK } }], null);
+  assert.equal(r.type, 'asana');
+  assert.equal(r.name, 'M+R Asana');
+  assert.equal(r.ref, undefined);
+  // A draft written for another channel than the folio's is refused, whether marked sent or sent.
+  const folio = await asanaFolio();
+  await folio.setChannel(null, { actor: staff });
+  await folio.addCc('Tim <tim@acme.org>', { actor: staff });
+  const emailDraft = await folio.draftClientMessage('Hi Tim', { actor: agent });
+  await folio.setChannel({ type: 'asana', ref: TASK }, { actor: staff });
+  await assert.rejects(folio.markDraftSent(emailDraft.path, { actor: staff }), /written for Email, but this folio talks to its client on Asana/);
+  await assert.rejects(folio.sendDraft(emailDraft.path, { actor: staff, channel: { type: 'asana' } }), /one channel/);
+  // markDraftSent takes no task of its own: the folio's is recorded.
+  const d = await folio.draftClientMessage('Posted', { actor: agent });
+  const sent = await folio.markDraftSent(d.path, { actor: staff, channel: { type: 'asana', ref: TASK } });
+  assert.equal(sent.message.delivery.ref, TASK);
 });
