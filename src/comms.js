@@ -91,12 +91,13 @@ export function messageName(at, text, kind) {
  * Write a message to comms/. Text is scrubbed of card numbers and credentials (spec 3.7). Returns
  * { path, message, removed? }.
  */
-export async function postMessage(folio, { kind = 'comment', subject = null, text, attachments = [], actor, via = 'folio-lib', at = null, imported = null, ref = null, to = null, cc = null, task = null, drafted = null, repliedOutside = false, delivery = null, fromClient = null }) {
+export async function postMessage(folio, { kind = 'comment', subject = null, text, attachments = [], actor, via = 'folio-lib', at = null, imported = null, ref = null, to = null, cc = null, task = null, drafted = null, repliedOutside = false, delivery = null, fromClient = null, idempotencyKey = null }) {
   if (!MESSAGE_KINDS.includes(kind)) throw new ValidationError(`A message is one of ${MESSAGE_KINDS.join(', ')}`);
   if (!text || !String(text).trim()) throw new ValidationError('A message cannot be empty');
   if (to !== null && (!Array.isArray(to) || !to.length || to.some((k) => typeof k !== 'string' || !k))) throw new ValidationError('`to` lists the keys of the client CCs (or the channel thread) a message goes to');
   if (to && fromClient) throw new ValidationError('A message is either to the client or from them');
   if (cc !== null && (!to || !Array.isArray(cc) || cc.some((k) => typeof k !== 'string' || !k))) throw new ValidationError('`cc` lists the keys of the CCs a message to the client was copied to');
+  if (idempotencyKey !== null && (typeof idempotencyKey !== 'string' || !idempotencyKey.trim() || idempotencyKey.length > 200)) throw new ValidationError('An idempotency key is a string of 1 to 200 characters');
   const { text: clean, removed, total } = scrubText(String(text));
   const when = at || folio.now();
   const message = {
@@ -118,9 +119,10 @@ export async function postMessage(folio, { kind = 'comment', subject = null, tex
     ...(fromClient && typeof fromClient === 'object' ? { from_client: fromClient } : {}),
   };
   let name = messageName(when, clean, kind);
-  if (ref) {
-    // A message from a channel carries the channel's id for it: the same message delivered again is not stored twice.
-    const h = await refHash(`${ref.channel || ''}:${ref.id}`);
+  if (ref || idempotencyKey) {
+    // A message from a channel carries the channel's id for it, and a writer that may retry sends an idempotency key:
+    // either way the same message sent again is not stored twice. Only the hash is kept, in the file name.
+    const h = await refHash(ref ? `${ref.channel || ''}:${ref.id}` : `key:${idempotencyKey}`);
     const existing = (await folio.fs.list(COMMS_DIR)).find((p) => p.includes(`-${h}.`) && MESSAGE_FILE.test(p));
     if (existing) return { path: existing, message: null, duplicate: true };
     name = name.replace(`.${kind}.json`, `-${h}.${kind}.json`);
