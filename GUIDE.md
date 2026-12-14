@@ -169,6 +169,11 @@ to them. Never the team's notes, agents' reports, other files, tasks or history.
 - **One channel and one task per folio.** The folio's channel and its task or thread (the Asana task link) are set
   in the folio's details, and every message to the client goes there. Never post a folio's message to a different
   task. Work that needs another task or channel is a sub-folio with its own.
+- **Which address email comes from.** A deployment may write to clients from more than one address (a support desk,
+  sales, the general one), each with its own rules: the name clients see, the footer, whether a new email opens a
+  ticket. The email channel's `address`, set on the client's folder or the folio, picks one. Some addresses are
+  "send it yourself": the team writes from their own mailbox with the folio's address on Cc, and the copy that
+  comes back clears the draft.
 - **Manual channels.** Where Folio is not connected to the channel (Asana, Slack today), the message is posted
   on the folio's task by a person or by an agent with its own access, and then marked sent.
   When the client answers there, copy their answer into the folio (**Log their reply**), so the folio shows they

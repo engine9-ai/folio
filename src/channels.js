@@ -1,5 +1,6 @@
 import { ValidationError } from './errors.js';
 import { scrubText } from './privacy.js';
+import { emailAddress } from './email.js';
 import email from './channels/email.js';
 import asana from './channels/asana.js';
 import slack from './channels/slack.js';
@@ -18,6 +19,9 @@ import slack from './channels/slack.js';
  *
  * `type` is the channel's id, `name` what the team calls this place ("M+R Asana"), `ref` the link to the thread
  * itself (the task, the Slack thread), `workspace` the workspace when it matters. No channel anywhere: email.
+ * `address` (email only) is the address the team writes from, "support@example.org": a host that has more than one
+ * (a support desk, sales) sends and receives a folio's email at the one its channel names, with that address's
+ * rules. Like `name`, a folder's is inherited; which addresses exist, and their rules, are the host's.
  *
  * One channel, and one thread, per folio. A folio talks to its client in exactly one place: its channel, and for a
  * channel with threads (an Asana task, a Slack thread) exactly one, its `ref`. Every draft and message of the folio
@@ -98,7 +102,7 @@ export function checkUrl(v, where) {
 }
 
 /**
- * A channel setting, checked: { type, name?, ref?, workspace? }. Takes a type ("asana") or an object. A `ref` must
+ * A channel setting, checked: { type, name?, ref?, workspace?, address? }. Takes a type ("asana") or an object. A `ref` must
  * be a link, and for a channel that says what its links look like (Asana, Slack), one of those.
  */
 export function normalizeChannel(input) {
@@ -106,14 +110,24 @@ export function normalizeChannel(input) {
   if (!o || typeof o !== 'object' || Array.isArray(o)) throw new ValidationError('A channel is { type, name?, ref?, workspace? }, e.g. { "type": "asana", "name": "M+R Asana" }');
   const type = String(o.type || '').trim().toLowerCase();
   if (!TYPE.test(type)) throw new ValidationError(`A channel needs a type: ${CHANNEL_LIST.map((c) => c.id).join(', ')}, or another lowercase word`);
-  for (const k of Object.keys(o)) if (!['type', 'name', 'ref', 'workspace'].includes(k)) throw new ValidationError(`A channel takes type, name, ref and workspace, not ${k}`);
+  for (const k of Object.keys(o)) if (!['type', 'name', 'ref', 'workspace', 'address'].includes(k)) throw new ValidationError(`A channel takes type, name, ref, workspace and address, not ${k}`);
   const def = channelDef(type);
   const ref = checkUrl(o.ref, 'channel.ref');
   if (ref && def.ref?.pattern && !def.ref.pattern.test(ref)) throw new ValidationError(`channel.ref for ${def.label} is ${def.ref.hint}`);
   if (ref && def.to === 'contacts') throw new ValidationError(`${def.label} goes to the client contacts on the folio; it takes no ref`);
   const name = clip(o.name, 80, 'channel.name');
   const workspace = clip(o.workspace, 80, 'channel.workspace');
-  return { type, ...(name ? { name } : {}), ...(ref ? { ref } : {}), ...(workspace ? { workspace } : {}) };
+  const address = checkAddress(o.address, def);
+  return { type, ...(name ? { name } : {}), ...(ref ? { ref } : {}), ...(workspace ? { workspace } : {}), ...(address ? { address } : {}) };
+}
+
+/** The address a channel's messages are written from (email only), lowercased; undefined when not given. */
+function checkAddress(v, def) {
+  if (v === undefined || v === null || v === '') return undefined;
+  if (def.id !== 'email') throw new ValidationError(`channel.address is the email address the team writes from; ${def.label} has none`);
+  const a = typeof v === 'string' && !/[<>,\s]/.test(v.trim()) ? emailAddress(v.trim()) : null;
+  if (!a || a.length > 200) throw new ValidationError('channel.address must be one email address, e.g. support@example.org');
+  return a;
 }
 
 /** A folder's channel: as normalizeChannel, without `ref` (a task or thread belongs to one folio). */

@@ -40,6 +40,21 @@ test('a channel setting is checked: a ref must be that channel’s kind of link'
   assert.deepEqual(normalizeChannel({ type: 'basecamp', ref: 'https://3.basecamp.com/1/buckets/2' }).type, 'basecamp');
 });
 
+test('an email channel names the address the team writes from; a folder’s is inherited', () => {
+  assert.deepEqual(normalizeChannel({ type: 'email', address: ' Support@Example.org ' }), { type: 'email', address: 'support@example.org' });
+  assert.throws(() => normalizeChannel({ type: 'email', address: 'not an address' }), ValidationError);
+  assert.throws(() => normalizeChannel({ type: 'email', address: 'a@x.org, b@x.org' }), ValidationError);
+  assert.throws(() => normalizeChannel({ type: 'asana', address: 'support@example.org' }), ValidationError);
+  const layers = [{ path: 'acme', channel: { type: 'email', name: 'Support', address: 'support@example.org' } }];
+  const r = resolveChannel(layers, { type: 'email' });
+  assert.equal(r.address, 'support@example.org');
+  assert.equal(r.from, 'acme');
+  assert.equal(resolveChannel(layers, { type: 'email', address: 'sales@example.org' }).address, 'sales@example.org');
+  // Another channel on the folio replaces the folder's email, address and all.
+  assert.equal(resolveChannel(layers, { type: 'asana', ref: TASK }).address, undefined);
+  assert.deepEqual(changeFolderContext({}, { channel: { type: 'email', address: 'support@example.org' } }).channel, { type: 'email', address: 'support@example.org' });
+});
+
 test('the channel is inherited from folders, nearest winning; same type adds, another type replaces', () => {
   assert.equal(resolveChannel([], null).type, 'email');
   assert.equal(resolveChannel([], null).default, true);

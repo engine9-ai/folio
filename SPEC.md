@@ -3,6 +3,8 @@
 
 > **Status.** This is the working specification as finalised in the 2 November 2026 product conversation. It supersedes the earlier draft. It remains a living document: where a decision here conflicts with an earlier idea, this document wins. Scope for the first release is in [section 19](#19-version-1-scope-and-deferred-work).
 >
+> **Changes on 14 December 2026 (email addresses):** the email channel (5.7.5) may name `address`, the address the team writes to the client from (`{ "type": "email", "address": "support@example.org" }`), set on the client's folder or the folio and inherited like `name`. Which addresses a deployment has, and each one's rules (the From name, the footer, whether Folio sends or the team sends from its own mailbox, whether a new email to it opens a folio), are the host's; the folio only names one. A folio still has one channel: changing its address changes where its later email comes from, and its older addresses keep reaching it.
+>
 > **Changes on 11 December 2026 (Cc on client emails):** an email draft may name `cc`, CCs on the folio (client or team) put on the email's Cc line rather than To; the message sent records `cc` beside `to` (5.7.3).
 >
 > **Changes on 11 December 2026 (client channels):** a folio has a **client channel** (5.7.5): where the conversation with the client happens (email, an Asana task, a Slack thread, ...), set on the client's folder or the folio (`channel`) and inherited, nearest winning; none set is email. Each channel is defined once (`src/channels/<id>.js`): whether its messages have a subject, whether they go to the client contacts or to one place (the task), and how a message for it is written. **One channel, and one task or thread, per folio**: every draft and message of a folio uses them, and work that needs another is a sub-folio. A host delivers to a channel itself (**connected**) or a person or agent posts there and marks the draft sent (**manual**). A draft is written for its folio's channel; a channel without subjects refuses one. `markDraftSent` records the folio's channel and thread (`delivery: { channel, mode: "manual", ref? }`); what the client wrote on a manual channel is copied in with `recordClientReply`, so the client thread and its timing stay whole. Marking a draft sent delivers nothing, so it is not limited to the client approvers (5.7.3).
@@ -746,6 +748,7 @@ message goes to, how it is sent, and how the client's answers get back in.
   the rest of the context, nearest winning: a nearer setting of the same type adds to the one above, one of another
   type replaces it. **`ref` is set only on the folio and never inherited**: a folder refuses one, and a folio inside
   another does not take its parent's task. Nothing set anywhere: email.
+  An email channel may also name `address`: the address the team writes from (5.7.5.1), inherited like `name`.
   `resolveChannel(layers, own)` (and `mergeContext`'s `channel`) gives the result, with `from`, `label` and the
   definition. `folio.setChannel()` sets a folio's own; null removes it. No credential or token for a channel belongs
   here: like a CC, the channel is a reference, not a connection.
@@ -768,6 +771,13 @@ message goes to, how it is sent, and how the client's answers get back in.
   channel, id, name }`) with `from_client: { channel, recorded_by, recorded_at, ref? }`. It is on the client thread,
   direction `in`, so the timing reads right and a folio waiting on the client reopens (5.7.4). `ref`, the link to
   their message, also stops the same reply being copied in twice.
+- **Which address (5.7.5.1).** A host may write to clients from several addresses, each with its own rules: the
+  name on From (fixed, or the sender's name with a brand), the footer, whether a reply tag goes on the subject,
+  whether the client is linked to the request, whether Folio sends or the team sends from its own mailbox with the
+  folio's address on Cc (that copy, when it comes back, is the message, and the draft it matches is cleared), and
+  whether a new email to the address with no folio opens one in the sender's client folder. The folio names the
+  address (`channel.address`); the addresses and their rules are host configuration, never folio data. Every
+  address receives the folio's email (`<local>+<folio-id>@`), so changing a folio's address breaks no thread.
 - **A client who also emails** the folio's address still lands on the client thread by the email rules (5.7.1).
   Answering them is a draft on the folio's channel; a conversation that has really moved to email is a change of
   the folio's channel (or a sub-folio), not a message posted somewhere else.
