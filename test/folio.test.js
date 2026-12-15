@@ -255,17 +255,3 @@ test('a folio with no status keeps none when it waits on the client and when the
   const answered = await folio.clientAnswered();
   assert.deepEqual([answered.waiting_on, 'status' in answered], [undefined, false]);
 });
-
-test('an idempotency key makes a retried comment a no-op', async () => {
-  const { folio: f } = await make();
-  const first = await f.comment('Reported from the site: the button overlaps the form', { idempotencyKey: 'fb-123' });
-  const again = await f.comment('Reported from the site: the button overlaps the form', { idempotencyKey: 'fb-123' });
-  assert.equal(again.duplicate, true);
-  assert.equal(again.path, first.path);
-  const other = await f.comment('Reported from the site: the button overlaps the form', { idempotencyKey: 'fb-124' });
-  assert.notEqual(other.path, first.path);
-  assert.equal((await f.comms({ limit: 0 })).length, 2);
-  assert.ok(!first.path.includes('fb-123'), 'only a hash of the key is kept');
-  await assert.rejects(() => f.comment('x', { idempotencyKey: '' }), ValidationError);
-  await assert.rejects(() => f.comment('x', { idempotencyKey: 'k'.repeat(201) }), ValidationError);
-});

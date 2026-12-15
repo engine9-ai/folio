@@ -419,12 +419,11 @@ export class Folio {
 
   /**
    * Comment on this folio. Comments are messages in comms/, with everything else said about the work. Without `to`
-   * a comment is for the team; `to` sends it to the client (see post()). `idempotencyKey`: a writer that may retry
-   * sends the same key each time, and a second post with it returns the first ({ duplicate: true }).
+   * a comment is for the team; `to` sends it to the client (see post()).
    */
-  async comment(text, { actor = defaultActor, via = 'folio-lib', kind = 'comment', attachments = [], to = null, idempotencyKey = null } = {}) {
+  async comment(text, { actor = defaultActor, via = 'folio-lib', kind = 'comment', attachments = [], to = null } = {}) {
     if (!text || !String(text).trim()) throw new ValidationError('A comment cannot be empty');
-    return this.post(kind, text, { attachments, actor, via, to, idempotencyKey });
+    return this.post(kind, text, { attachments, actor, via, to });
   }
 
   /**
@@ -433,9 +432,9 @@ export class Folio {
    * the client: "client" (or true) for every client CC, or a list of CC keys or addresses, each a client CC on
    * this folio. The message records exactly who it went to.
    */
-  async post(kind, text, { subject = null, attachments = [], actor = defaultActor, via = 'folio-lib', at, to = null, cc = null, drafted = null, delivery = null, idempotencyKey = null } = {}) {
+  async post(kind, text, { subject = null, attachments = [], actor = defaultActor, via = 'folio-lib', at, to = null, cc = null, drafted = null, delivery = null } = {}) {
     const keys = to === null || to === undefined || to === false ? null : await this.clientRecipients(to);
-    return postMessage(this, { kind, subject, text, attachments, actor, via, at, to: keys, cc: cc?.length ? cc : null, drafted, delivery, idempotencyKey });
+    return postMessage(this, { kind, subject, text, attachments, actor, via, at, to: keys, cc: cc?.length ? cc : null, drafted, delivery });
   }
 
   // ---- the Trash (trash.js, SPEC 3.5) -----------------------------------------
