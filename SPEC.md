@@ -3,6 +3,8 @@
 
 > **Status.** This is the working specification as finalised in the 2 November 2026 product conversation. It supersedes the earlier draft. It remains a living document: where a decision here conflicts with an earlier idea, this document wins. Scope for the first release is in [section 19](#19-version-1-scope-and-deferred-work).
 >
+> **Changes on 15 December 2026 (the folio's summary):** a folio may carry a **summary** in `summary.json` (5.10): where the work stands, each person's open items with the message they came from, and whether `README.md` is still right. Agents rewrite it whenever they post; a host's model may refresh it after people's updates. It is for the team: like every file, a client never sees it. It takes over the job `CONTEXT.md` was described as doing (3.3), which is now optional longer notes. Messages follow a writing rule: a one-line headline first, and each ask on its own line as "For <name>: …" (5.10.1). `folio.json`'s `summary` stays the one line saying what the folio is.
+>
 > **Changes on 15 December 2026 (unknown senders):** an email to a folio from someone with no access may be filed there **pending** rather than held elsewhere: in the conversation, but out of the client thread and its timing until a person accepts it (`acceptEmail`, 8.1.4).
 >
 > **Changes on 14 December 2026 (email addresses):** the email channel (5.7.5) may name `address`, the address the team writes to the client from (`{ "type": "email", "address": "support@example.org" }`), set on the client's folder or the folio and inherited like `name`. Which addresses a deployment has, and each one's rules (the From name, the footer, whether Folio sends or the team sends from its own mailbox, whether a new email to it opens a folio), are the host's; the folio only names one. A folio still has one channel: changing its address changes where its later email comes from, and its older addresses keep reaching it.
@@ -147,6 +149,7 @@ folios/
   customer-portal/
     folio.json
     README.md
+    summary.json                 where the work stands and whose move it is (5.10)
     AGENTS.md
     CONTEXT.md
 
@@ -304,7 +307,7 @@ listed there. A client folder with one engine9 connection needs nothing more: ev
 `folio.json` is the machine-readable manifest at the folder root. It provides durable information such as:
 
 - Stable folio ID and a title.
-- Concise summary, purpose, and desired outcome.
+- A one-line `summary` of what the folio is (where the work stands is `summary.json`, 5.10), its purpose, and desired outcome.
 - Lifecycle status, type, owner, target date, tags, and relationships to other folios (5.1).
 - Creation and last meaningful update timestamps.
 - Optional key dates.
@@ -402,7 +405,8 @@ Rules:
 ### 3.3 `README.md`, `CONTEXT.md`, and `AGENTS.md`
 
 - **`README.md`** explains the folio to a person encountering it for the first time: why it exists, what matters, the current outcome, and where important material can be found.
-- **`CONTEXT.md`**, if present, is a concise working summary that helps someone resume after time away. It is advisory and must not overwrite detailed source records.
+- **`summary.json`**, if present, says where the work stands now, whose move it is and whether `README.md` is still right (5.10). It is how someone resumes after time away.
+- **`CONTEXT.md`**, if present, holds longer working notes that do not fit the summary. It is advisory and must not overwrite detailed source records.
 - **`AGENTS.md`**, if present, gives agents helpful folio-specific working instructions and conventions. It is not a grant of access and cannot supersede system security or human approvals.
 
 These files should be valuable in an ordinary editor, whether or not the hosting application is available.
@@ -891,6 +895,51 @@ Older folios may still carry a checklist: Markdown checkboxes under a `Checklist
 The library reads one with `folio.checklist()` (`{ items: [{ n, done, text }], done, total }`; items are the `- [ ]`/`- [x]` lines, also `*` or `+`, in the first section headed `Checklist`, outside code fences), and `folio.checklistToFolios({ type: 'action' })` turns it into sub-folios in order: each item's text is the title, ticked items are `completed` and the rest `backlog`, an item a sub-folio already has as its title is not made twice, and the checklist leaves the README (the rest of it is untouched). `folio.checklistItemToFolio(item)` does it for one item. `folio.overview()` lists an unconverted checklist as `legacy_checklist`.
 
 ---
+
+### 5.10 The folio's summary
+
+A folio's README says what the work is; its conversation says what happened. Neither says, at a glance, **where the work stands and whose move it is**, and in a folio with a plan, some agent work and a question for a person, the question is the newest thing and the furthest down. The summary says it.
+
+It is `summary.json` at the folio's root:
+
+```json
+{
+  "state": "All four updates are built and merged to main (0ceabb8). Nothing is deployed yet; Michael runs the deploy by hand.",
+  "moves": [
+    { "who": "chris@frakture.com", "items": [
+        { "text": "Approve or change the 4 departures from the plan", "source": "comms/2026-12-14-155500-all-four-updates-are-built.agent.json" },
+        { "text": "Who at the agency keeps the page-to-channel list?", "source": "README.md" } ] },
+    { "who": "michael.rader@frakture.com", "items": [ { "text": "Deploy reports/political from main" } ] },
+    { "who": "client", "items": [ { "text": "Confirm the launch date" } ] }
+  ],
+  "readme": { "current": false, "note": "Says only phase 1 is built; all four are now merged.", "answered": ["Is the order right?"] },
+  "through": "comms/2026-12-14-180700-merged-to-main.agent.json",
+  "seen": 6,
+  "by": { "type": "agent", "id": "…", "on_behalf_of": "michael.rader@frakture.com" },
+  "at": "2026-12-14T23:07:00.000Z"
+}
+```
+
+- **`state`** (required): one to three sentences on where the work is now, not what it is (that is `folio.json`'s `summary`).
+- **`moves`**: open items grouped by who has to act: an email address, or `"client"` when the work waits on the client. Each item may name its **source**, a message in `comms/` or `README.md`, so a reader can check it. Items that are done are left out.
+- **`readme`** (optional): whether `README.md` is still right (`current`), what changed (`note`), and which of its questions have been answered.
+- **`through`** and **`seen`**: the newest message it takes into account, and how many there were then. A message after it makes the summary **stale** (`folio.summary()` gives `stale` and `newer`).
+- **`by`** and **`at`**: who wrote it (a person, an agent, or a host's model, `{ "type": "model", "id": … }`) and when.
+
+Rules:
+
+1. **It is a view, not evidence.** It never replaces a message, the README or a field of `folio.json`; each item points at its source. Each write replaces the whole summary, and the one replaced is kept in `history/summary/`.
+2. **Agents keep it current.** An agent that posts to a folio, or learns something that changes where it stands, rewrites the summary in the same step (`folio.setSummary`, MCP `set_summary`). An agent starting on a folio reads the summary first and brings a stale one up to date.
+3. **A host's model may refresh it** after people's updates (a comment, a filed email, the client's reply, a status change), from the summary it has, the messages after `through` and the README, recorded as the model's. It refreshes nothing after an agent's message: the agent should have, and the summary shows as stale until someone does. A model's write never replaces a summary someone else wrote meanwhile (`ifMatch`).
+4. **It is checked.** `who` is an email address or `"client"` (a host may require someone on the folio); each `source` is a message in the folio or `README.md`; text is scrubbed (3.7) and clipped.
+5. **It is for the team.** Like every file, it is outside what a client may see (5.7.2). A client-facing summary, if one is ever offered, is written separately on purpose.
+
+#### 5.10.1 Writing in a folio
+
+Messages are written so that a reader, or a page, can take in the conversation by its first lines:
+
+- **A headline first.** Every report, update and comment longer than a few lines starts with one sentence on what changed, then a blank line, then the details. Hosts may show only the headline until a message is opened (`messageHeadline`).
+- **Asks on their own lines.** Something a person must answer or do is written on its own line as `For <name>: …` (`For the client: …` for the client), answerable in a word or a line. Hosts may count them (`asksIn`). Each also goes in the summary's `moves`.
 
 ## 6. Customer feedback and forms
 

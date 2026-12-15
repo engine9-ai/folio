@@ -19,6 +19,7 @@ import { DEFAULT_CHANNEL, channelDef, checkSameChannel, checkUrl, isThreadKey, n
 import { emptyTrash, listTrash, moveToTrash, restoreFromTrash } from './trash.js';
 import { TASKS_DIR, TASK_FILE, TASK_OUTPUT_FILE, applyTaskUpdate, createTaskRecord, environmentLabel, isTaskId, isTerminalState, taskDirName, taskOutputText, taskStateLabel, taskSummary, taskTarget } from './tasks.js';
 import { CHECKLIST_FILE, CHECKLISTS_RETIRED, checklistItemStatus, findItem, norm, parseChecklist, removeChecklistItems } from './checklist.js';
+import { readSummary, removeSummary, writeSummary } from './summary.js';
 import { CC_AUDIENCES, MAX_CC, ccAudience, ccAuthor, ccKey, findCc, normalizeCc, parseCc } from './cc.js';
 
 const json = (o) => JSON.stringify(o, null, 2) + '\n';
@@ -1112,6 +1113,27 @@ export class Folio {
   }
 
   /**
+   * The folio's summary (summary.js, SPEC 5.10): { summary, etag, stale, newer, newest }, or null when it has none.
+   */
+  summary() {
+    return readSummary(this);
+  }
+
+  /**
+   * Write the folio's summary: { state, moves: [{ who, items: [{ text, source }] }], readme? }, replacing the whole
+   * of it. Written by `actor`, or `by` (a model: { type: 'model', id }). `ifMatch` refuses to replace a summary
+   * someone else wrote meanwhile (null: only when there is none). `through` and `people`: see summary.js.
+   */
+  setSummary(input, { actor = defaultActor, by = null, ifMatch, through, people = null } = {}) {
+    return writeSummary(this, input, { actor, by, ifMatch, through, people });
+  }
+
+  /** Remove the folio's summary (it is kept in history/summary/). */
+  removeSummary() {
+    return removeSummary(this);
+  }
+
+  /**
    * Replace secret text in an email, a message, a note, README.md or CONTEXT.md with a reference to where it is
    * stored now (secure.js). The host stores it first (`dryRun` checks the text is there); see GUIDE.md.
    */
@@ -1376,11 +1398,13 @@ export class Folio {
    * tags in use, repositories, connections, contacts, an old checklist if it still has one, and its tasks (counts and the latest ten).
    */
   async overview({ statusOf } = {}) {
-    const [{ manifest }, kids, taskList, list] = await Promise.all([this.manifest(), this.children({ statusOf }), this.tasks(), this.checklist()]);
+    const [{ manifest }, kids, taskList, list, sum] = await Promise.all([this.manifest(), this.children({ statusOf }), this.tasks(), this.checklist(), this.summary()]);
     const counts = { ready: 0, active: 0, waiting: 0, blocked: 0, draft: 0, completed: 0 };
     for (const c of kids) counts[c.readiness.state] += 1;
     return {
       folio: manifest,
+      // Where the work stands (summary.js); stale when messages came after it.
+      summary: sum ? { ...sum.summary, stale: sum.stale, newer: sum.newer } : null,
       readiness: readiness(manifest, (id) => kids.find((c) => c.id === id)?.status ?? statusOf?.(id)),
       folios: { total: kids.length, ...counts },
       ready: kids.filter((c) => c.readiness.ready).map((c) => ({ id: c.id, dir: c.dir, title: c.title, type: c.type, tags: c.tags })),

@@ -58,6 +58,48 @@ folios, or keep a file as a file. After adding, change a note's type from the to
 the file's info pane: the file is renamed and its content kept. Agents pass `as` to `add_to_folio`, check with
 `preview_add`, and fix with `change_file_type`.
 
+## The folio's summary
+
+Every folio's page opens with its **summary** (`summary.json`, SPEC 5.10): where the work stands in one to three
+sentences, each person's open items ("Your move"), and whether the README is still right. People read it instead of
+scrolling the whole conversation, so **keeping it current is part of every piece of work in a folio.**
+
+- **Rewrite it whenever you post.** A report, an update, a comment that changes where things stand: rewrite the
+  summary in the same `folio_write` (`set_summary`), after the message, so it covers it. Also when you learn
+  something that changes where it stands (a deploy finished, a question was answered elsewhere).
+- **Start from it.** On opening a folio, read the summary first (`review_folio` gives it, with `stale` and `newer`).
+  When it is stale or missing, bring it up to date before anything else.
+- **Rewrite it whole**, not as a diary:
+  - `state`: where the work is now, one to three sentences. Not what the folio is (`folio.json` `summary` says
+    that), not what you did today.
+  - `moves`: each person's open items, by email address (`"client"` when it waits on the client), each with the
+    `source` it came from (a `comms/` path, or `README.md`). Drop items that are done; keep items still open even if
+    you did not write them.
+  - `readme`: `current: false` and a `note` when the README no longer matches what happened; list in `answered`
+    the README's questions that have been settled.
+- **The model fills in for people.** When a person comments, an email arrives or the status changes, Folio's model
+  refreshes the summary. It does nothing after an agent's message: that is your job, and the page shows the
+  summary as out of date until someone does it.
+- **It is for the team.** Clients never see it. Write it plainly, for someone who has not read the conversation.
+
+## Writing in a folio
+
+People read the conversation by its first lines. Write every report, update and longer comment this way:
+
+1. **A headline first**: one sentence on what changed, under about 120 characters, then a blank line, then the
+   details. The page shows only the headline until someone opens the message.
+2. **Each ask on its own line, as `For <name>: …`** (`For the client: …` for the client), answerable in a word or a
+   line. Put each one in the summary's `moves` too.
+3. **Then update the summary** (above), in the same `folio_write`.
+
+```text
+Merged to main at Michael's request (0ceabb8). Tests pass; Michael is running the deploy.
+
+The merge was clean on top of fa79083. All 36 unit tests and the page test pass…
+
+For Michael: post here when the deploy is done.
+```
+
 ## Emails
 
 An email is kept whole, but the conversation shows it the way a good inbox does: who wrote, when, the few
@@ -474,8 +516,9 @@ Here are some test codes:
 When someone asks for a summary of a folio, where it stands, or what to do next, read it in this order before
 answering. Each step is one MCP call; most can go in one `folio_read` batch.
 
-1. **Where it stands**: `get_folio_overview`. Status, type, owner, target date, blockers and readiness; who is
-   CC'd; whether the client is waiting on a reply, and for how long.
+1. **Where it stands**: the folio's summary (`summary` in `get_folio_overview` or `review_folio`), then status,
+   type, owner, target date, blockers and readiness; who is CC'd; whether the client is waiting on a reply, and for
+   how long. A summary that is `stale` leaves out the `newer` messages: read those closely.
 2. **What has been said**: `list_comms`, oldest first. Emails (their records and summaries), comments, updates
    and agents' reports. Note the last thing each side said and anything asked that has not been answered. Open
    an email in full (`read_email`) only when its exact wording or its history matters.
@@ -493,7 +536,8 @@ Then answer, in this shape, short enough to read in a minute:
   would make a sub-folio (`action`) or a task (a platform run).
 
 Answer in the conversation you were asked in. **Do not change the folio while reviewing it**: no comments, status
-changes, sub-folios or messages to the client unless the person asks. Offer to record the
+changes, sub-folios or messages to the client unless the person asks. The one exception is the folio's summary:
+when it is missing or stale, rewrite it (`set_summary`); it notifies no one and only says where things stand. Offer to record the
 summary as an update or to create the next steps, and do it only when they say so. Say what you could not see
 (a file you could not read, a platform you could not reach) rather than guessing.
 
@@ -502,7 +546,9 @@ summary as an update or to create the next steps, and do it only when they say s
 - To find work, search (folio-server: `find_folios`, by words, folder, status, owner, tag or a waiting client); to
   understand one folio, read it whole in one call (`review_folio`). The connection's instructions are short; the full
   rules are this guide (`guide`).
-- Read `README.md`, `CONTEXT.md` and `AGENTS.md` first; they explain the folio and its conventions. The client's
+- Read the folio's summary, then `README.md` and `AGENTS.md` (and `CONTEXT.md` if there is one); they say where it
+  stands and explain the folio and its conventions. **Whenever you post, follow "Writing in a folio" and rewrite
+  the summary in the same `folio_write`** (see "The folio's summary"). The client's
   context (accounts, endpoints, systems, contacts, approvers, the client folder's `AGENTS.md`) comes with
   `review_folio`; do not search for it. Ask the team for what `context.slots.unset` lists.
 - **Never complete a folio unless a person expressly asks you to** ("complete the folio", "mark it completed", "close
@@ -515,7 +561,7 @@ summary as an update or to create the next steps, and do it only when they say s
 - Never send to the client yourself. Draft (`draft_client_message`), tell the person, and send with
   `folio_send_client` only when they say so.
 - Use `add_to_folio` for anything that comes from outside (a file, a link, text). It applies the rules
-  above. Use `write_file` only for files you author yourself (notes, summaries, `CONTEXT.md`), and
+  above. Use `write_file` only for files you author yourself (notes, `CONTEXT.md`; the folio's summary is `set_summary`), and
   follow the same rules in them.
 - Large files and anything that is not already in the conversation go through `create_upload_link`: post
   the bytes from where they are, and they are filed (and summarised) the same way.

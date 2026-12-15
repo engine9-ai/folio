@@ -63,6 +63,8 @@ await bug.folio.add({ name: 'screenshot.png', data: pngBytes }, { actor });     
 await folio.add({ name: 'donors.csv', data: csvBytes }, { actor });                       // summary in sources/data/, original to `hold`
 await bug.folio.comment('Reproduced on iOS', { actor });                           // comms/…comment.json
 await folio.post('update', 'On track for Friday', { actor });                       // comms/…update.json
+await folio.setSummary({ state: 'Built; waiting on Chris.', moves: [{ who: 'chris@example.com', items: [{ text: 'Approve the plan change', source: path }] }] }, { actor }); // summary.json (SPEC 5.10)
+await folio.summary();     // { summary, etag, stale, newer }: stale when messages came after it
 await folio.clientComms();                                                         // what a client may see (SPEC 5.7.2)
 await bug.folio.comms();   // the conversation in time order: messages, emails
 await folio.addCc('Tim Thornburg <tim@pursuant.com>', { actor });                // CC a person or channel (SPEC 5.7)
