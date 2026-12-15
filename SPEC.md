@@ -3,6 +3,8 @@
 
 > **Status.** This is the working specification as finalised in the 2 November 2026 product conversation. It supersedes the earlier draft. It remains a living document: where a decision here conflicts with an earlier idea, this document wins. Scope for the first release is in [section 19](#19-version-1-scope-and-deferred-work).
 >
+> **Changes on 15 December 2026 (unknown senders):** an email to a folio from someone with no access may be filed there **pending** rather than held elsewhere: in the conversation, but out of the client thread and its timing until a person accepts it (`acceptEmail`, 8.1.4).
+>
 > **Changes on 14 December 2026 (email addresses):** the email channel (5.7.5) may name `address`, the address the team writes to the client from (`{ "type": "email", "address": "support@example.org" }`), set on the client's folder or the folio and inherited like `name`. Which addresses a deployment has, and each one's rules (the From name, the footer, whether Folio sends or the team sends from its own mailbox, whether a new email to it opens a folio), are the host's; the folio only names one. A folio still has one channel: changing its address changes where its later email comes from, and its older addresses keep reaching it.
 >
 > **Changes on 11 December 2026 (Cc on client emails):** an email draft may name `cc`, CCs on the folio (client or team) put on the email's Cc line rather than To; the message sent records `cc` beside `to` (5.7.3).
@@ -1044,6 +1046,25 @@ mailbox; someone forwarded it to the bare mailbox) is matched, in this order:
 A reply matched this way is filed exactly as if it had been sent to that folio's address: the sender still needs
 write access or to be CC'd on that folio, or it is held for a person to route. Nothing matched: held, as before.
 An email that does name a folio address goes where it is addressed, even when its thread belongs to another folio.
+
+#### 8.1.4 Email from someone the host cannot place
+
+An email to a folio's address from someone who can neither write to the folio nor is CC'd on it (new staff, a
+client's colleague, a person writing from their personal address) may still be filed in that folio, flagged. The host
+decides; the folio records it on the email's record:
+
+```json
+"unknown_sender": { "reason": "client_domain", "pending": true, "at": "2026-12-15T15:00:00Z" }
+```
+
+- **Pending** (`pending: true`): in the conversation, shown as waiting for someone to accept it, but not part of the
+  client thread (it neither sets the client waiting nor shows in the client view) and not passed on to CCs. The host
+  is told (`onMessage` with `pending: true`).
+- **Flagged only** (`pending: false`): filed as usual, marked as from a new sender (someone on the team's own domain).
+- **Accepting** (`acceptEmail`) clears `pending` and records `accepted: { by, at }`. Rejecting it is moving it to
+  the Trash. What else accepting does (CC the sender, trust them for the client) is the host's.
+
+`reason` is the host's word for why (folio-server: `team_domain`, `client_domain`, `unknown`).
 
 The application may show an email in a readable form and suggest folios to create, but any summary, classification, or proposed folio remains distinct from the original message. Folio is an evidence and coordination record, not necessarily an outbound email client.
 

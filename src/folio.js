@@ -13,7 +13,7 @@ import { ExcludingFs, canHoldFolio, nestedFolioDirs } from './nested.js';
 import { SubFs, normalizePath } from './fs.js';
 import { TEXT_FORMATS, textFormatOf } from './text-format.js';
 import { parseJsonText, planImport } from './import.js';
-import { COMMS_DIR, clientThread, isEmailPath, isEmailRecordPath, postMessage, readComms, setEmailSummary, setHiddenFromClient } from './comms.js';
+import { COMMS_DIR, acceptEmail, clientThread, isEmailPath, isEmailRecordPath, postMessage, readComms, setEmailSummary, setHiddenFromClient } from './comms.js';
 import { cleanSubject, discardDraft, draftChannel, editDraft, listDrafts, readDraft, splitSubject, writeDraft } from './drafts.js';
 import { DEFAULT_CHANNEL, channelDef, checkSameChannel, checkUrl, isThreadKey, normalizeChannel, resolveChannel, threadKey } from './channels.js';
 import { emptyTrash, listTrash, moveToTrash, restoreFromTrash } from './trash.js';
@@ -659,7 +659,7 @@ export class Folio {
   async replyContext({ cc, team = null } = {}) {
     const items = await this.comms({ limit: 0, maxChars: 0, cc, team });
     for (const it of items.slice().reverse()) {
-      if (it.thread !== 'client' || it.hidden_from_client) continue;
+      if (it.thread !== 'client' || it.hidden_from_client || it.pending) continue;
       if (it.kind !== 'email') {
         if (it.delivery?.message_id) return { message_id: it.delivery.message_id, references: [...(it.delivery.references || []), it.delivery.message_id].slice(-20), subject: it.subject || it.delivery.subject || null };
         continue;
@@ -770,7 +770,7 @@ export class Folio {
   async clientComms({ cc, team = null, clean = true, maxChars = 8000, names = null } = {}) {
     const items = await this.comms({ limit: 0, maxChars, cc, team, clean });
     return items
-      .filter((m) => m.thread === 'client' && !m.hidden_from_client)
+      .filter((m) => m.thread === 'client' && !m.hidden_from_client && !m.pending)
       .map((m) => ({ path: m.path, at: m.at, kind: m.kind === 'email' ? 'email' : 'message', direction: m.direction, from: m.direction === 'in' ? clientName(m) : m.kind === 'email' ? senderName(m.from) : staffName(m.author, names), to: m.direction === 'out' ? m.to || [] : null, subject: m.subject || null, text: m.text, ...(m.truncated ? { truncated: true } : {}), attachments: m.kind === 'email' ? [] : (m.attachments || []).map(String) }));
   }
 
@@ -780,6 +780,11 @@ export class Folio {
    */
   keepAsSpec(path, bytes, { actor = defaultActor, via = 'folio-lib', force = false } = {}) {
     return keepAsSpec(this, path, bytes, { actor, via, force });
+  }
+
+  /** Accept an email from someone the host could not place, so it joins the conversation (SPEC 8.1.4). */
+  acceptEmail(path, { actor = defaultActor } = {}) {
+    return acceptEmail(this, path, { actor });
   }
 
   /** Keep a message or email in comms/ from the client, or show it again (SPEC 5.7.2). */

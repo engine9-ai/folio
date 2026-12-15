@@ -170,6 +170,7 @@ function emailItem(path, m, maxChars) {
     ...(Array.isArray(m.attachments) && m.attachments.length ? { attachments: m.attachments.map((a) => a.path).filter(Boolean) } : {}),
     ...(m.original?.path ? { original: m.original.path } : {}),
     ...(m.full_chars ? { full_chars: m.full_chars } : {}),
+    ...(m.unknown_sender ? { unknown_sender: m.unknown_sender, ...(m.unknown_sender.pending ? { pending: true } : {}) } : {}),
   };
 }
 
@@ -352,6 +353,32 @@ async function readHidden(fs) {
  * Keep a message or email from the client, or stop keeping it (SPEC 5.7.2). `path` is its path in comms/.
  * Returns { path, hidden }.
  */
+/**
+ * Accept an email from someone the host could not place (SPEC 8.1.4): it stops being pending and joins the
+ * conversation like any other. Also acknowledges one that was filed but flagged (a new sender on the team's domain).
+ * Returns { path, unknown_sender, headers } (the record's headers, for the host to pass the email on).
+ */
+export async function acceptEmail(folio, path, { actor = null } = {}) {
+  const p = String(path || '').replace(/^\/+/, '');
+  if (!isEmailRecordPath(p)) throw new ValidationError('Give the path of an email in comms/ (comms/*.email.json)');
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const cur = await folio.fs.read(p).catch(() => null);
+    const m = parseRecord(cur);
+    if (!m) throw new ValidationError(`${p} is not an email in this folio`);
+    if (!m.unknown_sender) throw new ValidationError(`${p} is not waiting to be accepted`);
+    if (m.unknown_sender.accepted) return { path: p, unknown_sender: m.unknown_sender, headers: m.headers || {}, already: true };
+    const by = actor ? { type: actor.type || 'unknown', id: actor.id ?? null, ...(actor.name ? { name: actor.name } : {}), ...(actor.on_behalf_of ? { on_behalf_of: actor.on_behalf_of } : {}) } : { type: 'unknown' };
+    m.unknown_sender = { ...m.unknown_sender, pending: false, accepted: { by, at: folio.now() } };
+    try {
+      await folio.fs.write(p, json(m), { ifMatch: cur.etag, contentType: 'application/json' });
+      return { path: p, unknown_sender: m.unknown_sender, headers: m.headers || {}, text: String(m.text || '') };
+    } catch (e) {
+      if (e?.code !== 'conflict') throw e;
+    }
+  }
+  throw new ValidationError('Someone else changed this email at the same time; try again');
+}
+
 export async function setHiddenFromClient(folio, path, hidden = true, { actor = null } = {}) {
   const p = String(path || '').replace(/^\/+/, '');
   if (!commsKindOf(p) || !p.startsWith(`${COMMS_DIR}/`) || p.slice(COMMS_DIR.length + 1).includes('/')) throw new ValidationError('Give the path of a message or email in comms/');
@@ -394,7 +421,7 @@ export async function setHiddenFromClient(folio, path, hidden = true, { actor = 
  *     sent, received }                          counts each way
  */
 export function clientThread(items) {
-  const client = (items || []).filter((m) => m.at && !m.hidden_from_client && (m.thread === 'client' || m.counts_as_reply));
+  const client = (items || []).filter((m) => m.at && !m.hidden_from_client && !m.pending && (m.thread === 'client' || m.counts_as_reply));
   if (!client.some((m) => m.thread === 'client')) return null;
   let first_in = null;
   let first_reply = null;

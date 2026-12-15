@@ -646,6 +646,16 @@ export function emailSummary(text, { actor = null, by = null, at }) {
  * written by whoever is filing it (an agent that read the thread, say); a host may add one later
  * (setEmailSummary).
  */
+/**
+ * An email from someone the host could not place (SPEC 8.1.4): `{ reason, pending }` as the host gives it, cleaned.
+ * Null when there is none.
+ */
+function unknownSenderOf(u, at) {
+  if (!u || typeof u !== 'object') return null;
+  const reason = String(u.reason || 'unknown').replace(/[^a-z0-9_-]/gi, '').slice(0, 40) || 'unknown';
+  return { reason, pending: u.pending !== false, at };
+}
+
 async function fileEmail(folio, item, c, { actor, via, record, day }) {
   const fs = folio.fs;
   const bytes = toBytes(item.data ?? item.text);
@@ -735,6 +745,7 @@ async function fileEmail(folio, item, c, { actor, via, record, day }) {
   for (const [k, v] of Object.entries(headers)) head[k] = typeof v === 'string' ? scrubText(v).text : v;
   const summary = item.summary ? emailSummary(item.summary, { actor, at: folio.now() }) : null;
   const sender = emailAddress(headers.from) || headers.from || null;
+  const unknown = unknownSenderOf(item.unknown_sender, folio.now());
   const entry = {
     at,
     kind: 'email',
@@ -749,12 +760,13 @@ async function fileEmail(folio, item, c, { actor, via, record, day }) {
     ...(summary ? { summary } : {}),
     attachments,
     original,
+    ...(unknown ? { unknown_sender: unknown } : {}),
   };
   await fs.write(path, json(entry), { ifMatch: null, contentType: 'application/json' });
   await record({ kind: 'email', path, original: original.path, original_name: item.name, email: headers, ...(attachments.length ? { attachments: attachments.map((a) => a.path) } : {}), ...(Object.keys(removed).length || original.copy === 'text' || original.not_read ? { privacy: { removed, ...(original.held ? { held: original.held } : {}), ...(original.not_read ? { scanned: false } : {}) } } : {}) });
   if (folio.onMessage) {
     // Tell the host (it may pass the email on to the folio's CCs, or summarise it): the text as filed, never a held original.
-    await folio.onMessage({ path, kind: 'email', at, author: { type: 'email', id: sender, ...(actor?.id ? { forwarded_by: actor.id } : {}) }, via, subject: head.subject || null, from: head.from || null, to: head.to || null, message_id: head.message_id || null, text: full.slice(0, 20000), original: original.path, summarised: Boolean(summary) });
+    await folio.onMessage({ path, kind: 'email', at, author: { type: 'email', id: sender, ...(actor?.id ? { forwarded_by: actor.id } : {}) }, via, subject: head.subject || null, from: head.from || null, to: head.to || null, message_id: head.message_id || null, text: full.slice(0, 20000), original: original.path, summarised: Boolean(summary), ...(unknown?.pending ? { pending: true } : {}) });
   }
   const files = attachments.filter((a) => !a.data).length;
   const data = attachments.filter((a) => a.data).length;
