@@ -100,6 +100,17 @@ The merge was clean on top of fa79083. All 36 unit tests and the page test passâ
 For Michael: post here when the deploy is done.
 ```
 
+### Dates and times
+
+Folios are read across time zones, so every time you give Folio is **ISO 8601 in UTC**, with the `Z`:
+`2026-12-15T14:00:00Z`. Dates with no time (`target_date`) are `YYYY-MM-DD`.
+
+- **Convert before you send.** "3pm Eastern on Dec 15" is `2026-12-15T20:00:00Z`. A time without a zone is refused.
+- **Times you read back** are UTC. Say them to people in their own zone, naming it ("3:00 PM ET"), or as relative
+  times ("2 hours ago").
+- **In text you write** (a comment, a README, a summary), give a time with its zone, or in UTC: "Call moved to
+  Dec 16, 1:30 PM ET". Never a bare clock time.
+
 ## Testing and debugging
 
 When you test a change or try to reproduce a problem, record **each attempt as a test message** (kind `test`), so

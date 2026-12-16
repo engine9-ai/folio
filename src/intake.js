@@ -1,4 +1,5 @@
 import { ConflictError, NotFoundError, ValidationError } from './errors.js';
+import { utcTimestamp } from './time.js';
 import { normalizePath } from './fs.js';
 import { binaryBytes, binaryString, cleanEmailText, detachParts, detachable, emailAddress, emailFileParts, forwardedHeaders, looksLikeEmail, parseEmail, parseEmailHeaders, rawHeaderBlock, splitForward } from './email.js';
 import { dataFormat, keepInFolio, summarizeData } from './data.js';
@@ -609,10 +610,7 @@ export const EMAIL_SOURCES = 'sources/email';
 /** The most of what an email's sender wrote that its record in comms/ carries; the email itself has the rest. */
 export const EMAIL_TEXT_CHARS = 8000;
 
-const isoDate = (d) => {
-  const t = Date.parse(d || '');
-  return Number.isNaN(t) ? null : new Date(t).toISOString();
-};
+const isoDate = (d) => utcTimestamp(d);
 /** "2026-11-09-153012" from an ISO time, so comms/ lists in time order. */
 const stampOf = (iso) => String(iso).replace(/\.\d+Z?$/, '').replace(/Z$/, '').replace('T', '-').replace(/:/g, '').slice(0, 17);
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');

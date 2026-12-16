@@ -20,6 +20,7 @@ import { emptyTrash, listTrash, moveToTrash, restoreFromTrash } from './trash.js
 import { TASKS_DIR, TASK_FILE, TASK_OUTPUT_FILE, applyTaskUpdate, createTaskRecord, environmentLabel, isTaskId, isTerminalState, taskDirName, taskOutputText, taskStateLabel, taskSummary, taskTarget } from './tasks.js';
 import { CHECKLIST_FILE, CHECKLISTS_RETIRED, checklistItemStatus, findItem, norm, parseChecklist, removeChecklistItems } from './checklist.js';
 import { readSummary, removeSummary, summaryFromDescription, writeSummary } from './summary.js';
+import { isoTimestamp, utcTimestamp } from './time.js';
 import { CC_AUDIENCES, MAX_CC, ccAudience, ccAuthor, ccKey, findCc, normalizeCc, parseCc } from './cc.js';
 
 const json = (o) => JSON.stringify(o, null, 2) + '\n';
@@ -172,6 +173,8 @@ export class Folio {
   async updateManifest(patch, { ifMatch, actor = defaultActor, via = 'folio-lib' } = {}) {
     const { manifest, etag } = await this.manifest();
     const next = JSON.parse(JSON.stringify({ ...manifest, ...patch, updated_at: this.now() }));
+    // Times are stored as canonical UTC (time.js): an older or hand-written created_at is brought into line.
+    if (next.created_at && utcTimestamp(next.created_at)) next.created_at = utcTimestamp(next.created_at);
     const bad = validateManifest(next).filter((p) => p.level === 'error');
     if (bad.length) throw new ValidationError(bad);
     const changes = diff(manifest, next);
@@ -604,10 +607,9 @@ export class Folio {
     const link = folioChannel.ref ? checkUrl(folioChannel.ref, 'channel.ref') : null;
     let when = this.now();
     if (at) {
-      const t = Date.parse(at);
-      if (Number.isNaN(t)) throw new ValidationError('`at` is not a date');
-      if (t > Date.parse(this.now()) + 60_000) throw new ValidationError('`at` cannot be in the future');
-      when = new Date(t).toISOString();
+      when = isoTimestamp(at);
+      if (!when) throw new ValidationError('`at` must be an ISO 8601 timestamp with its time zone, such as 2026-12-15T14:00:00Z');
+      if (Date.parse(when) > Date.parse(this.now()) + 60_000) throw new ValidationError('`at` cannot be in the future');
     }
     const clip = (s, n) => (s === null || s === undefined || !String(s).trim() ? null : scrubText(String(s).replace(/\s+/g, ' ').trim()).text.slice(0, n));
     const delivery = { channel: ch, mode: 'manual', state: 'sent_outside', sent_at: when, recorded_at: this.now(), ...(link ? { ref: link } : {}), ...(clip(how, 200) ? { how: clip(how, 200) } : {}), ...(clip(note, 2000) ? { note: clip(note, 2000) } : {}) };
@@ -662,10 +664,9 @@ export class Folio {
     const link = checkUrl(ref, 'ref');
     let when = null;
     if (at) {
-      const t = Date.parse(at);
-      if (Number.isNaN(t)) throw new ValidationError('`at` is not a date');
-      if (t > Date.parse(this.now()) + 60_000) throw new ValidationError('`at` cannot be in the future');
-      when = new Date(t).toISOString();
+      when = isoTimestamp(at);
+      if (!when) throw new ValidationError('`at` must be an ISO 8601 timestamp with its time zone, such as 2026-12-15T14:00:00Z');
+      if (Date.parse(when) > Date.parse(this.now()) + 60_000) throw new ValidationError('`at` cannot be in the future');
     }
     const author = { type: 'person', channel: ch, id: id || name, ...(name ? { name } : {}) };
     const r = await postMessage(this, { kind: 'comment', text, attachments, actor: author, via, at: when, ref: link ? { channel: ch, id: link } : null, fromClient: { channel: ch, recorded_by: actor, recorded_at: this.now(), ...(link ? { ref: link } : {}) } });
@@ -685,10 +686,9 @@ export class Folio {
     if (text.length < 10) throw new ValidationError('Say what the client was told, how and by whom (at least a sentence), for the people who pick this up later');
     let when = null;
     if (at) {
-      const t = Date.parse(at);
-      if (Number.isNaN(t)) throw new ValidationError('`at` is not a date');
-      if (t > Date.parse(this.now()) + 60_000) throw new ValidationError('`at` cannot be in the future');
-      when = new Date(t).toISOString();
+      when = isoTimestamp(at);
+      if (!when) throw new ValidationError('`at` must be an ISO 8601 timestamp with its time zone, such as 2026-12-15T14:00:00Z');
+      if (Date.parse(when) > Date.parse(this.now()) + 60_000) throw new ValidationError('`at` cannot be in the future');
     }
     return postMessage(this, { kind: 'update', text, actor, via, at: when, repliedOutside: true });
   }
@@ -1302,7 +1302,7 @@ export class Folio {
           );
           for (const c of comments) {
             const by = [c.author, c.at ? String(c.at).slice(0, 10) : null].filter(Boolean).join(', ');
-            const at = c.at && !Number.isNaN(Date.parse(c.at)) ? new Date(c.at).toISOString() : this.now();
+            const at = utcTimestamp(c.at) || this.now();
             await postMessage(r.folio, { kind: 'comment', at, actor, via, text: `${by ? `(${found.label}, ${by}) ` : ''}${c.text}`, imported: { source: p.external.source, ...(c.author ? { author: c.author } : {}), ...(c.at ? { at: c.at } : {}) } });
           }
           placed.set(p.key, { id: r.id, dir: r.dir });

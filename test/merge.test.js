@@ -44,7 +44,7 @@ test('folio.json: the target keeps its own values, lists are combined, the sourc
   assert.deepEqual(m.relationships, [{ type: 'blocked_by', target: 'fol-ccc' }, { type: 'related', target: 'fol-ddd' }]);
   assert.deepEqual(m.external, [{ source: 'asana', id: '1' }, { source: 'asana', id: '2' }]);
   assert.deepEqual(m.contacts.map((c) => c.name), ['A', 'B']);
-  assert.equal(m.created_at, '2026-10-01T00:00:00Z');
+  assert.equal(m.created_at, '2026-10-01T00:00:00.000Z');
   assert.ok(conflicts.some((c) => c.field === 'title'));
   assert.ok(conflicts.some((c) => c.field === 'target_date'));
   assert.deepEqual(validateManifest(m).filter((p) => p.level === 'error'), []);

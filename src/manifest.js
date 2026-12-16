@@ -1,4 +1,5 @@
 import { validateRepositories } from './repositories.js';
+import { isCanonicalTimestamp, isoDay, utcTimestamp } from './time.js';
 import { validateCc } from './cc.js';
 import { validateChannel } from './channels.js';
 import { validateFlows } from './flows.js';
@@ -55,6 +56,7 @@ export function createManifest({ title, id, summary, status = 'draft', now = new
 export function validateManifest(m) {
   const problems = [];
   const err = (code, message, path = 'folio.json') => problems.push({ level: 'error', code, path, message });
+  const warn = (code, message, path = 'folio.json') => problems.push({ level: 'warning', code, path, message });
   if (!m || typeof m !== 'object' || Array.isArray(m)) {
     err('manifest_not_object', 'folio.json must be a JSON object');
     return problems;
@@ -71,7 +73,8 @@ export function validateManifest(m) {
       problems.push({ level: 'warning', code: 'manifest_custom_status', path: 'folio.json', message: `"${m.status}" is not a standard status (${FOLIO_STATUSES.join(', ')}); boards show it as its own column` });
   }
   for (const k of ['created_at', 'updated_at']) {
-    if (m[k] !== undefined && Number.isNaN(Date.parse(m[k]))) err('manifest_date', `${k} must be an ISO timestamp`);
+    if (m[k] !== undefined && !utcTimestamp(m[k])) err('manifest_date', `${k} must be an ISO 8601 timestamp`);
+    else if (m[k] !== undefined && !isCanonicalTimestamp(m[k])) warn('manifest_date_utc', `${k} should be an ISO 8601 timestamp in UTC, like 2026-12-15T14:32:17.513Z`);
   }
   if (m.tags !== undefined && (!Array.isArray(m.tags) || m.tags.some((t) => typeof t !== 'string'))) err('manifest_tags', 'tags must be an array of strings');
   if (m.type !== undefined) {
@@ -79,7 +82,7 @@ export function validateManifest(m) {
     else if (RESERVED_TYPES.includes(m.type)) problems.push({ level: 'warning', code: 'manifest_reserved_type', path: 'folio.json', message: RESERVED_TYPE_MESSAGE });
     else if (!FOLIO_TYPES.includes(m.type)) problems.push({ level: 'warning', code: 'manifest_custom_type', path: 'folio.json', message: `"${m.type}" is not a standard type (${FOLIO_TYPES.join(', ')})` });
   }
-  if (m.target_date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(String(m.target_date))) err('manifest_target_date', 'target_date must be YYYY-MM-DD');
+  if (m.target_date !== undefined && !isoDay(m.target_date)) err('manifest_target_date', 'target_date must be a calendar date, YYYY-MM-DD (ISO 8601)');
   if (m.aliases !== undefined && (!Array.isArray(m.aliases) || m.aliases.some((t) => typeof t !== 'string'))) err('manifest_aliases', 'aliases must be an array of strings');
   // One { source, id }, or several after two imported folios were merged.
   const badExternal = (e) => !e || typeof e !== 'object' || Array.isArray(e) || typeof e.source !== 'string' || typeof e.id !== 'string';

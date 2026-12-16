@@ -1,4 +1,5 @@
 import { ValidationError } from './errors.js';
+import { isoTimestamp } from './time.js';
 import { scrubText } from './privacy.js';
 import { slugify } from './intake.js';
 
@@ -71,9 +72,9 @@ const cleanText = (v, max = 4000) => {
 };
 const iso = (v, field) => {
   if (v === undefined || v === null || v === '') return undefined;
-  const t = Date.parse(v);
-  if (Number.isNaN(t)) throw new ValidationError(`${field} must be a date and time (ISO 8601)`);
-  return new Date(t).toISOString();
+  const t = isoTimestamp(v);
+  if (!t) throw new ValidationError(`${field} must be an ISO 8601 timestamp with its time zone, such as 2026-12-15T14:00:00Z`);
+  return t;
 };
 
 /** Card numbers and credentials out of every string in a JSON value (SPEC 3.7). Returns a copy. */

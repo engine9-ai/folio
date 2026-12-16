@@ -1,4 +1,5 @@
 import { NotFoundError, ValidationError } from './errors.js';
+import { utcTimestamp } from './time.js';
 import { findCredentials } from './privacy.js';
 
 /**
@@ -39,8 +40,9 @@ export function normalizeFlow(input, { now = new Date().toISOString() } = {}) {
   if (!out.flow_id && !out.source) throw new ValidationError('A flow needs flow_id (its id on the platform) or source (where its file lives)');
   if (out.flow_id && !FLOW_ID.test(out.flow_id)) throw new ValidationError('flow_id is not a usable id');
   if (out.source && /\/\/[^/@\s]+:[^/@\s]+@/.test(out.source)) throw new ValidationError('flow source must not embed credentials');
-  for (const k of ['added_by', 'updated_at']) if (input[k] !== undefined) out[k] = input[k];
-  out.added_at = input.added_at || now;
+  if (input.added_by !== undefined) out.added_by = input.added_by;
+  if (input.updated_at !== undefined) out.updated_at = utcTimestamp(input.updated_at) || input.updated_at;
+  out.added_at = utcTimestamp(input.added_at) || now;
   for (const [k, v] of Object.entries(input)) if (!(k in out) && v !== undefined && v !== null && v !== '') out[k] = v;
   return out;
 }

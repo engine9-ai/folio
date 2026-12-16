@@ -1,4 +1,5 @@
 import { ValidationError } from './errors.js';
+import { utcTimestamp } from './time.js';
 import { validateManifest } from './manifest.js';
 import { DONE_STATUSES, normalizeTags } from './relations.js';
 import { repositoryKey } from './repositories.js';
@@ -153,7 +154,7 @@ export function mergeManifests(t, s, choose = {}) {
 
   // Fields neither folio's tools know about: keep the target's, fill from the source.
   for (const [k, v] of Object.entries(s)) if (!(k in m) && !HANDLED.has(k)) m[k] = v;
-  if (s.created_at && t.created_at && s.created_at < t.created_at) m.created_at = s.created_at;
+  if (utcTimestamp(s.created_at) && utcTimestamp(t.created_at) && utcTimestamp(s.created_at) < utcTimestamp(t.created_at)) m.created_at = utcTimestamp(s.created_at);
 
   const bad = validateManifest(m).filter((p) => p.level === 'error');
   if (bad.length) throw new ValidationError(bad);

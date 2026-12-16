@@ -1,3 +1,4 @@
+import { utcTimestamp } from './time.js';
 /**
  * Just enough MIME to file an email: read the header block of an original
  * message (RFC 5322) and decode encoded-words (RFC 2047) in it. The original
@@ -82,13 +83,15 @@ export function parseEmailHeaders(text) {
   if (!head) return null;
   const get = (n) => head.find(([k]) => k === n)?.[1];
   const date = get('date');
-  const parsed = date ? new Date(date) : null;
+  const parsed = date ? utcTimestamp(date) : null;
   const out = {
     from: decodeEncodedWords(get('from')) || null,
     to: decodeEncodedWords(get('to')) || null,
     cc: decodeEncodedWords(get('cc')) || null,
     subject: decodeEncodedWords(get('subject')) || null,
-    date: parsed && !isNaN(parsed) ? parsed.toISOString() : date || null,
+    // UTC (time.js); a Date header no one can read is kept as written in date_header, never as `date`.
+    date: parsed || null,
+    ...(date && !parsed ? { date_header: date } : {}),
     message_id: get('message-id') || null,
     in_reply_to: get('in-reply-to') || null,
     references: get('references') || null,
@@ -570,7 +573,8 @@ export function buildEmail(fields = {}) {
   const text = fields.text == null ? null : String(fields.text);
   const html = fields.html == null ? null : String(fields.html);
   if (!text && !html) throw new Error('An email needs its text (or HTML)');
-  const date = fields.date && !Number.isNaN(Date.parse(fields.date)) ? new Date(fields.date).toUTCString().replace('GMT', '+0000') : null;
+  const when = utcTimestamp(fields.date);
+  const date = when ? new Date(when).toUTCString().replace('GMT', '+0000') : null;
   const id = (v) => (v ? (/^<.*>$/.test(fold(v)) ? fold(v) : `<${fold(v)}>`) : null);
   const head = [
     `From: ${encodeAddresses(from)}`,

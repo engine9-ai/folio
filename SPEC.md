@@ -3,6 +3,8 @@
 
 > **Status.** This is the working specification as finalised in the 2 November 2026 product conversation. It supersedes the earlier draft. It remains a living document: where a decision here conflicts with an earlier idea, this document wins. Scope for the first release is in [section 19](#19-version-1-scope-and-deferred-work).
 >
+> **Changes on 16 December 2026 (times):** every time in a folio is stored as an ISO 8601 timestamp in UTC, in one canonical form (3.4.1). Times a caller gives must carry their zone; times from other systems are converted to UTC where they come in.
+>
 > **Changes on 16 December 2026 (new sub-folios start Active):** a folio created inside another starts `active`, as a top-level one does, unless a status is given (one inside a folio with no status still starts with none). Backlog is always a decision (GUIDE.md). A folio created with a description and no one-line `summary` takes the description's first sentence (3.3).
 >
 > **Changes on 15 December 2026 (the folio's summary):** a folio may carry a **summary** in `summary.json` (5.10): where the work stands, each person's open items with the message they came from, and whether `README.md` is still right. Agents rewrite it whenever they post; a host's model may refresh it after people's updates. It is for the team: like every file, a client never sees it. It takes over the job `CONTEXT.md` was described as doing (3.3), which is now optional longer notes. Messages follow a writing rule: a one-line headline first, and each ask on its own line as "For <name>: …" (5.10.1). `folio.json`'s `summary` stays the one line saying what the folio is.
@@ -430,6 +432,17 @@ These files should be valuable in an ordinary editor, whether or not the hosting
 6. Security credentials, session tokens, secret values, and live access grants must never be required inside a folio.
 7. Renaming a folder or transferring it to another storage provider should not invalidate its internal records.
 8. A folder should be portable without requiring a proprietary export format. ZIP is a convenient transport, not the source of truth.
+9. Times follow 3.4.1.
+
+#### 3.4.1 Times
+
+Folios are read and written across time zones, so every time in a folio is stored in **UTC**, as an **ISO 8601** timestamp in one canonical form: `2026-12-15T14:32:17.513Z` (what JavaScript's `toISOString()` writes). Every time field (`created_at`, `updated_at`, a message's `at`, a task's `complete_by`, `start_time` and `end_time`, `added_at`, a summary's `at`) follows this rule, so times sort and compare as text.
+
+- **A day with no time** (`target_date`) is an ISO 8601 calendar date, `YYYY-MM-DD`, that exists.
+- **Times given by a person or an agent** (an API argument such as `at`, `complete_by` or a search's `changed_since`) are ISO 8601 with their time zone: `2026-12-15T14:00:00Z` or `2026-12-15T09:00:00-05:00`. A date alone means the start of that day in UTC. A time with no zone is refused: it would mean different instants on different machines. Hosts convert to UTC before storing (`isoTimestamp`).
+- **Times from other systems** (an email's `Date` header, an export) are converted to UTC where they come in (`utcTimestamp`); one that names no zone is read as UTC, never as the local time of the machine reading it. An email `Date` header that cannot be read is kept as written in `date_header`, not as `date`.
+- **Shown to people**, a time may be given in their own zone, saying which. It is never stored that way.
+- Older files with another ISO 8601 form (no milliseconds, an offset) are read as the instant they name; the library writes them back in canonical form the next time it writes that file, and `validateManifest` warns (`manifest_date_utc`).
 
 ### 3.5 Portability boundaries
 

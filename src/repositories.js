@@ -1,4 +1,5 @@
 import { ValidationError } from './errors.js';
+import { utcTimestamp } from './time.js';
 
 /**
  * Repository listing: a core part of a folio. A folio documents which git
@@ -53,7 +54,7 @@ export function normalizeRepository(input, { now = new Date().toISOString() } = 
     if (obj.url) out.url = obj.url;
   }
   for (const k of ['purpose', 'role', 'default_branch', 'branches', 'notes', 'added_by']) if (obj[k] !== undefined) out[k] = obj[k];
-  out.added_at = obj.added_at || now;
+  out.added_at = utcTimestamp(obj.added_at) || now;
   // Preserve unknown optional fields (spec 3.4: never discard what we don't understand).
   for (const [k, v] of Object.entries(obj)) if (!(k in out) && v !== undefined && !['ref'].includes(k)) out[k] = v;
   return out;

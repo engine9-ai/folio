@@ -1,4 +1,5 @@
 import { ValidationError } from './errors.js';
+import { isoDay, utcTimestamp } from './time.js';
 import { htmlToText } from './text-format.js';
 import { FOLIO_STATUSES } from './manifest.js';
 import { FOLIO_TYPES, RESERVED_TYPES } from './relations.js';
@@ -21,7 +22,8 @@ import { FOLIO_TYPES, RESERVED_TYPES } from './relations.js';
 export const MAX_IMPORT_ITEMS = 500;
 
 const str = (v) => (typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v));
-const day = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : undefined);
+// A due date: a calendar day; a due time is its day in UTC.
+const day = (v) => (typeof v === 'string' ? isoDay(v.length > 10 ? (utcTimestamp(v) || '').slice(0, 10) : v) || undefined : undefined);
 
 const typeFrom = (value) => {
   const v = str(value).toLowerCase().trim();

@@ -1,4 +1,5 @@
 import { ValidationError } from './errors.js';
+import { utcTimestamp } from './time.js';
 import { cleanEmailText, forwardedHeaders, helpdeskNotice, parseEmail } from './email.js';
 import { scrubText } from './privacy.js';
 import { authorChannel, ccAudience, ccKey, findCc } from './cc.js';
@@ -179,7 +180,9 @@ export async function postMessage(folio, { kind = 'comment', subject = null, tex
     links.push(...extra.links);
     total += extra.total;
   }
-  const when = at || folio.now();
+  // Stored in UTC (time.js): a host passing another system's time (an email's date) gets it in canonical form.
+  const when = at ? utcTimestamp(at) : folio.now();
+  if (!when) throw new ValidationError('`at` is not a time: give an ISO 8601 timestamp, such as 2026-12-15T14:00:00Z');
   const message = {
     at: when,
     kind,
@@ -246,7 +249,7 @@ function emailItem(path, m, maxChars) {
   return {
     kind: 'email',
     path,
-    at: m.at || isoOf(h.date) || dateFromName(path),
+    at: utcTimestamp(m.at) || isoOf(h.date) || dateFromName(path),
     author: m.author || { type: 'email', id: h.from || null },
     from: h.from || null,
     to_header: h.to || null,
@@ -352,7 +355,7 @@ export async function readComms(folio, { limit = 200, maxChars = 4000, read, cc 
       continue;
     }
     const text = String(m.text || '');
-    items.push({ kind, path, at: m.at || dateFromName(path), author: m.author || { type: 'unknown' }, via: m.via, ...(m.subject ? { subject: String(m.subject) } : {}), text: text.slice(0, maxChars), ...(text.length > maxChars ? { truncated: true } : {}), ...(m.test ? { test: m.test } : {}), ...(m.attachments ? { attachments: m.attachments } : {}), ...(Array.isArray(m.refs) && m.refs.length ? { refs: m.refs } : {}), ...(Array.isArray(m.to) && m.to.length ? { to: m.to.map(String) } : {}), ...(Array.isArray(m.cc) && m.cc.length ? { cc: m.cc.map(String) } : {}), ...(m.imported ? { imported: m.imported } : {}), ...(m.task ? { task: m.task } : {}), ...(m.drafted ? { drafted: m.drafted } : {}), ...(m.replied_outside ? { replied_outside: true } : {}), ...(m.delivery ? { delivery: m.delivery } : {}), ...(m.from_client ? { from_client: m.from_client } : {}) });
+    items.push({ kind, path, at: utcTimestamp(m.at) || dateFromName(path), author: m.author || { type: 'unknown' }, via: m.via, ...(m.subject ? { subject: String(m.subject) } : {}), text: text.slice(0, maxChars), ...(text.length > maxChars ? { truncated: true } : {}), ...(m.test ? { test: m.test } : {}), ...(m.attachments ? { attachments: m.attachments } : {}), ...(Array.isArray(m.refs) && m.refs.length ? { refs: m.refs } : {}), ...(Array.isArray(m.to) && m.to.length ? { to: m.to.map(String) } : {}), ...(Array.isArray(m.cc) && m.cc.length ? { cc: m.cc.map(String) } : {}), ...(m.imported ? { imported: m.imported } : {}), ...(m.task ? { task: m.task } : {}), ...(m.drafted ? { drafted: m.drafted } : {}), ...(m.replied_outside ? { replied_outside: true } : {}), ...(m.delivery ? { delivery: m.delivery } : {}), ...(m.from_client ? { from_client: m.from_client } : {}) });
   }
   // Credit messages from the folio's CCs: an email from a CC'd address, a reply from a CC'd Slack channel.
   if (cc.length)
@@ -545,10 +548,7 @@ export function clientThread(items) {
   return { waiting, since: pending || last_out, first_in, first_reply, last_in, last_out, unanswered, sent, received, ...(answered_outside ? { answered_outside, last_outside } : {}) };
 }
 
-function isoOf(d) {
-  const t = Date.parse(d || '');
-  return Number.isNaN(t) ? null : new Date(t).toISOString();
-}
+const isoOf = (d) => utcTimestamp(d);
 
 function dateFromName(path) {
   const m = /(\d{4}-\d{2}-\d{2})(?:-(\d{2})(\d{2})(\d{2}))?/.exec(path.split('/').pop());
