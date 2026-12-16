@@ -4,7 +4,7 @@ import { addRepositoryTo, describeRepository, removeRepositoryFrom, repositoryKe
 import { removeFlowFrom, upsertFlowIn } from './flows.js';
 import { DONE_STATUSES, RELATIONSHIP_TYPES, RESERVED_TYPES, RESERVED_TYPE_MESSAGE, isFolioId, normalizeTags, readiness, wouldCycle } from './relations.js';
 import { validateFolio } from './validate.js';
-import { addItem, classify, createUnique, intakeChoices, keepAsSpec, slugify, writeIntakeRecord } from './intake.js';
+import { addItem, classify, createUnique, intakeChoices, keepAsSpec, safeName, slugify, writeIntakeRecord } from './intake.js';
 import { buildEmail, detachedFiles, parseEmail, parseEmailHeaders } from './email.js';
 import { scrubText } from './privacy.js';
 import { applyMerge, copyLateArrivals, externalList, planMerge } from './merge.js';
@@ -13,7 +13,7 @@ import { ExcludingFs, canHoldFolio, nestedFolioDirs } from './nested.js';
 import { SubFs, normalizePath } from './fs.js';
 import { TEXT_FORMATS, textFormatOf } from './text-format.js';
 import { parseJsonText, planImport } from './import.js';
-import { COMMS_DIR, acceptEmail, clientThread, isEmailPath, isEmailRecordPath, postMessage, readComms, setEmailSummary, setHiddenFromClient } from './comms.js';
+import { COMMS_DIR, acceptEmail, clientThread, isEmailPath, isEmailRecordPath, messageName, postMessage, testHeadline, readComms, setEmailSummary, setHiddenFromClient } from './comms.js';
 import { cleanSubject, discardDraft, draftChannel, editDraft, listDrafts, readDraft, splitSubject, writeDraft } from './drafts.js';
 import { DEFAULT_CHANNEL, channelDef, checkSameChannel, checkUrl, isThreadKey, normalizeChannel, resolveChannel, threadKey } from './channels.js';
 import { emptyTrash, listTrash, moveToTrash, restoreFromTrash } from './trash.js';
@@ -431,11 +431,51 @@ export class Folio {
    * Post a message to comms/: a comment, a status update, an agent's report or a captured chat. With no `to` it is
    * for the team: everyone with access and the folio's team CCs, never its client CCs (SPEC 5.7). `to` sends it to
    * the client: "client" (or true) for every client CC, or a list of CC keys or addresses, each a client CC on
-   * this folio. The message records exactly who it went to.
+   * this folio. The message records exactly who it went to. A test attempt is kind "test" with `test`
+   * ({ result, tried, url, environment, expected, actual }); any message may carry `refs`, records in other systems
+   * it rests on ([{ system, id, type?, url?, label? }]).
    */
-  async post(kind, text, { subject = null, attachments = [], actor = defaultActor, via = 'folio-lib', at, to = null, cc = null, drafted = null, delivery = null } = {}) {
+  async post(kind, text, { subject = null, attachments = [], files = [], actor = defaultActor, via = 'folio-lib', at, to = null, cc = null, drafted = null, delivery = null, test = null, refs = null } = {}) {
     const keys = to === null || to === undefined || to === false ? null : await this.clientRecipients(to);
-    return postMessage(this, { kind, subject, text, attachments, actor, via, at, to: keys, cc: cc?.length ? cc : null, drafted, delivery });
+    const when = at || this.now();
+    const paths = [...attachments];
+    if (files?.length) {
+      // Files sent with the message ({ name, type, data }): filed like any added file, in a folder of the message's own.
+      const folder = messageAttachmentFolder(when, headlineOf(text, kind, test), kind);
+      for (const file of files) {
+        const results = await this.add({ name: file.name, type: file.type, data: file.data }, { folder, actor, via });
+        const refused = results.find((r) => !r.path);
+        if (refused) throw new ValidationError(`${file.name}: ${refused.summary || 'not added'}`);
+        paths.push(...results.map((r) => r.path));
+      }
+    }
+    return postMessage(this, { kind, subject, text, attachments: paths, actor, via, at: when, to: keys, cc: cc?.length ? cc : null, drafted, delivery, test, refs });
+  }
+
+  /**
+   * Where the files of a message about to be posted will go, for a host that takes their bytes afterwards (an upload
+   * link): { at, folder, files: [{ name, path }] }. Post the message with `at` and the paths as its attachments, then
+   * file each with add() into `folder`. Names that would not be kept there as they are (data files and logs are
+   * summarised, emails filed as emails, key files refused) are refused: add those with add() first.
+   */
+  planAttachments(names, { at, text, kind = 'comment', test = null } = {}) {
+    if (!Array.isArray(names) || !names.length) throw new ValidationError('Name the files to attach');
+    if (names.length > 20) throw new ValidationError('At most 20 files to a message');
+    const when = at || this.now();
+    const folder = messageAttachmentFolder(when, headlineOf(text, kind, test), kind);
+    const seen = new Set();
+    const files = names.map((n) => {
+      const name = safeName(String(n || '').split(/[\\/]/).pop() || '');
+      if (!name || name === 'untitled') throw new ValidationError('Each file to attach needs a name, such as screenshot.png');
+      if (seen.has(name.toLowerCase())) throw new ValidationError(`${name} is named twice`);
+      seen.add(name.toLowerCase());
+      const c = classify({ name, data: new Uint8Array([32]) });
+      if (c.kind === 'refused') throw new ValidationError(`${name} looks like a key or credential file; folios never hold those`);
+      if (c.kind === 'data') throw new ValidationError(`${name} is a data file or log: it is summarised (personal data masked), not attached as it is. Add it to the folio first (add_to_folio or an upload link) and attach the summary's path`);
+      if (c.kind !== 'file') throw new ValidationError(`${name} would be filed as ${c.kind === 'email' ? 'an email' : c.kind}, not attached. Add it to the folio first and attach the path it gets`);
+      return { name, path: `${folder}/${name}` };
+    });
+    return { at: when, folder, files };
   }
 
   // ---- the Trash (trash.js, SPEC 3.5) -----------------------------------------
@@ -1491,3 +1531,11 @@ function toBytesOf(data) {
 }
 
 export { normalizeTags };
+
+/** What a message's file is named after: its text, or for a test without one the headline it will get. */
+const headlineOf = (text, kind, test) => (String(text || '').trim() ? text : test?.result ? testHeadline({ ...test, result: String(test.result).toLowerCase() }) : kind);
+
+/** attachments/<the message's file name without its extension>: where a message's own files go. */
+export function messageAttachmentFolder(at, text, kind) {
+  return `attachments/${messageName(at, scrubText(String(text), { links: true }).text, kind).replace(/\.[a-z]+\.json$/, '')}`;
+}

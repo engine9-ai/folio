@@ -42,7 +42,7 @@ forwarding, `folio add`, or MCP `add_to_folio`) and the folio files it (SPEC 8.6
 | A repository URL, or a link to a release, pull request, issue, commit, branch or file in one | Listed in `folio.json` `repositories`; the release, PR or issue is recorded in that entry's `references`  |
 | An email | A short record in `comms/` (who, when, what they wrote, a summary); the email itself in `sources/email/`; each attachment in `attachments/<the email>/`. See "Emails" |
 | A data file or log (CSV, TSV, JSON records, JSON Lines, `.log`, spreadsheets, database dumps) | A **summary** in `sources/data/`; the file itself goes to temporary storage (see "Data files and logs") |
-| A comment, a status update, an agent's report | `comms/`, next to the emails: one folder holds the whole conversation, in time order; the extension (`.comment.json`, `.update.json`, `.agent.json`, `.email.json`) says what each is |
+| A comment, a status update, an agent's report, a test attempt | `comms/`, next to the emails: one folder holds the whole conversation, in time order; the extension (`.comment.json`, `.update.json`, `.agent.json`, `.test.json`, `.email.json`) says what each is. Files sent with a message go in `attachments/<the message>/` |
 | Someone to keep informed (a client contact, a Slack channel, a phone for texts) | **CC** on the folio (`folio.json` `cc`), on the **team** list (hears everything, internal notes included) or the **client** list (hears only what is sent to them; the default). Replies that come back from them are credited to them. Whether they are actually sent messages depends on the deployment |
 | A task started on a platform (engine9 and the like) | `tasks/<its name>/task.json` (and `output.json`), through MCP `add_task` / `update_task` or `folio task add`; a line in `comms/` when it starts and when it ends |
 | Any other file | `attachments/`, or the folder it was dropped on |
@@ -99,6 +99,44 @@ The merge was clean on top of fa79083. All 36 unit tests and the page test pass�
 
 For Michael: post here when the deploy is done.
 ```
+
+## Testing and debugging
+
+When you test a change or try to reproduce a problem, record **each attempt as a test message** (kind `test`), so
+that the folio holds a test log instead of loose comments:
+
+- **What was tried** (`tried`), **where** (`url`, and `environment`: which build, site, form or account),
+  **what should have happened** (`expected`), **what did** (`actual`), and the **result**: `pass`, `fail`,
+  `partial` or `blocked` (could not be run: no access, a dependency down). The headline defaults to the result
+  and what was tried; add notes below it when there is more to say.
+- **Evidence goes with it.** Screenshots and recordings are its attachments. Records in other systems (a queue
+  message, a hit or click id, a platform run, a log line) are its `refs`: `{ system, id, type?, url?, label? }`,
+  such as `{ system: "cloudflare-queue", type: "message", id: "printondemand-hits/7f3a…" }`. A ref is a pointer;
+  the record stays where it is. `refs` work on any message, not only on tests.
+- **One attempt per message**, in the order they were run. Retesting after a fix is a new attempt, not an edit.
+
+**Which folio.** Test where the thing being tested is tracked:
+
+- **On the sub-folio for that piece of work**, when there is one (the folio for building the demo, fixing the
+  bug, setting up the form). Its conversation becomes that work's test log.
+- **No sub-folio for it?** A single quick check can go on the folio itself. More than that (several attempts,
+  several forms or browsers, a round of testing before launch) gets a sub-folio of its own, type `action`
+  ("Test the redemption link on NPF's donation forms"), and the attempts go there.
+- **A defect found while testing** is a sub-folio of its own, type `bug` (what happens, steps, evidence, impact),
+  citing the test attempt that found it (its `comms/` path). Retest it there.
+- **The folio above** hears the outcome, not every attempt: one update when testing changes where the work stands
+  ("Works on forms 15201 and 15221; fails on the monthly form: fol-…"), and its summary rewritten.
+
+**Links in test notes.** Admin and preview links often carry the tester's login session (`idb=` on Luminate,
+`sid=`, `jsessionid=`, a `token=` or a signature). Anyone with such a link may act as that person until the session
+ends, so Folio takes those parameters out of links in what you post and says which links it changed. Write the link
+without them, and say in `environment` when the page needs an admin login.
+
+**For agents.** `add_comment` with `kind: "test"` and `test: { result, tried, url, environment, expected, actual }`
+(and `refs`). To send files with any message, name them in `attach` (`["thank-you.png"]`): the message is posted
+naming their paths, and the result has an upload link; POST each file there
+(`curl --data-binary @thank-you.png -H 'Content-Type: image/png' '<url>?name=thank-you.png'`). Send the files at
+full size, without shrinking them. With the `folio` command: `folio test <dir> --result fail --tried "…" --attach shot.png`.
 
 ## Emails
 
@@ -484,6 +522,8 @@ other way (a file edited by hand, a copied folder).
   Known test values (`4242 4242 4242 4242`) are left alone.
 - **Full datasets of people.** Summarised, as above.
 - **Codebases.** Referenced, as above.
+- **Login sessions in links.** A query parameter that carries someone's session or a signature (`idb`, `sid`,
+  `jsessionid`, `token`, `sig`…) is taken out of links in messages, drafts and notes; the rest of the link stays.
 
 When you write a folio, a note or a comment yourself, apply the same rules: identifiers rather than
 people, a password-manager reference rather than a password, the last four digits rather than a card.
@@ -564,7 +604,11 @@ summary as an update or to create the next steps, and do it only when they say s
   above. Use `write_file` only for files you author yourself (notes, `CONTEXT.md`; the folio's summary is `set_summary`), and
   follow the same rules in them.
 - Large files and anything that is not already in the conversation go through `create_upload_link`: post
-  the bytes from where they are, and they are filed (and summarised) the same way.
+  the bytes from where they are, and they are filed (and summarised) the same way. Evidence for a message
+  (a screenshot of what you just tested) goes with the message: name it in `add_comment`'s `attach` and post it
+  to the link that comes back.
+- Testing or debugging: one `test` message per attempt, on the folio for the piece of work being tested; see
+  "Testing and debugging".
 - Files in a folio are the team's. A client sees only the client thread and the attachments of messages sent to
   them, so a file the client must not see (a site scrape with names in it, say) is safe in the folio as long as it
   is not attached to a client message. Keep it out of drafts to the client.

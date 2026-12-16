@@ -2,6 +2,7 @@
 import { Folio } from '../src/folio.js';
 import { CHECKLISTS_RETIRED } from '../src/checklist.js';
 import { LocalHold, NodeFs } from '../src/node-fs.js';
+import { describeRemoved } from '../src/privacy.js';
 import { mkdir, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { basename, join, relative } from 'node:path';
 
@@ -31,7 +32,12 @@ const USAGE = `folio: work with folio folders
       An Asana or Trello JSON export (or { "folios": [...] }) becomes folios inside this one.
   folio import <dir> <export.json> [--format asana|trello|folio-list] [--dry-run]
   folio retype <dir> <path> <markdown|html|text>     change a note's file type
-  folio comment <dir> "text" [--kind comment|update|agent]
+  folio comment <dir> "text" [--kind comment|update|agent] [--attach shot.png ...] [--ref system:id ...]
+      --attach files the local file in attachments/<the message>/ and attaches it (repeat for more)
+  folio test <dir> --result pass|fail|partial|blocked [--tried "..."] [--url ...] [--env "..."] [--expected "..."]
+      [--actual "..."] [--attach shot.png ...] [--ref system:id ...] ["headline and notes"]
+      one test attempt (SPEC 3.1.2): what was tried, where, what was expected and what happened; a run of them
+      reads as the test log. --ref points at evidence in another system (cloudflare-queue:<message id>, engine9:<run id>)
   folio comms <dir>                                    the conversation in time order
   folio repo add <dir> <owner/name | url> [--purpose "..."] [--role primary]
   folio repo list <dir>
@@ -52,7 +58,9 @@ function parse(argv) {
     if (a.startsWith('--')) {
       const k = a.slice(2);
       const v = argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[++i] : true;
-      flags[k] = v;
+      // --attach and --ref can be given more than once.
+      if (k === 'attach' || k === 'ref') flags[k] = [...(flags[k] || []), v];
+      else flags[k] = v;
     } else pos.push(a);
   }
   return { pos, flags };
@@ -145,7 +153,26 @@ async function main() {
     return out((await folio.setTextFormat(args[0], args[1], { actor, via })).summary);
   }
 
-  if (cmd === 'comment') return out((await folio.comment(args.join(' '), { actor, via, kind: flags.kind ? String(flags.kind) : 'comment' })).path);
+  if (cmd === 'comment' || cmd === 'test') {
+    const files = [];
+    for (const f of flags.attach || []) files.push({ name: basename(String(f)), data: new Uint8Array(await readFile(String(f))) });
+    const refs = (flags.ref || []).map((r) => {
+      const s = String(r);
+      const at = s.indexOf(':');
+      if (at < 1) throw new Error(`--ref is system:id, such as cloudflare-queue:${s}`);
+      const id = s.slice(at + 1);
+      return /^https?:\/\//i.test(id) ? { system: s.slice(0, at), url: id } : { system: s.slice(0, at), id };
+    });
+    const test =
+      cmd === 'test'
+        ? { result: flags.result && String(flags.result), tried: flags.tried && String(flags.tried), url: flags.url && String(flags.url), environment: flags.env && String(flags.env), expected: flags.expected && String(flags.expected), actual: flags.actual && String(flags.actual) }
+        : null;
+    if (test) for (const k of Object.keys(test)) if (test[k] === undefined) delete test[k];
+    const kind = cmd === 'test' ? 'test' : flags.kind ? String(flags.kind) : 'comment';
+    const r = await folio.post(kind, args.join(' '), { actor, via, files, refs: refs.length ? refs : null, test });
+    if (r.removed) console.error(`Removed ${describeRemoved(r.removed)}`);
+    return out(r.path);
+  }
   if (cmd === 'comms') {
     for (const m of await folio.comms()) console.log(`${String(m.at).slice(0, 16)}  ${m.kind.padEnd(7)} ${m.subject ? `${m.subject}: ` : ''}${m.text.split('\n')[0].slice(0, 100)}`);
     return;

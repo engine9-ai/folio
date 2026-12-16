@@ -1,4 +1,4 @@
-export { EDITABLE, Folio, externalOf, mapLimit, staffName } from './folio.js';
+export { EDITABLE, Folio, externalOf, mapLimit, messageAttachmentFolder, staffName } from './folio.js';
 export { DONE_STATUSES, FOLIO_TYPES, READINESS_STATES, RELATIONSHIP_TYPES, RESERVED_TYPES, findCycle, isFolioId, normalizeTags, readiness, wouldCycle } from './relations.js';
 export { EMAIL_SOURCES, findForwardedOriginal, EMAIL_TEXT_CHARS, INTAKE_AS, INTAKE_KINDS, MAIL_LINK_HELP, classify, intakeChoices, mailClientLink, repositoryFromUrl, safeName, slugify, urlsIn } from './intake.js';
 export { TEXT_FORMATS, detectTextFormat, htmlToText, textFormatOf, titleOfText } from './text-format.js';
@@ -27,13 +27,13 @@ export { CHANNELS, CHANNEL_LIST, DEFAULT_CHANNEL, OTHER_CHANNEL, channelDef, cha
 export { TRASH_DIR, isTrashPath, trashRefusal } from './trash.js';
 export { AGENTS_FILE, CONTEXT_SLOTS, FOLDER_FILE, FOLDER_FORMAT, changeContacts, changeFolderContext, mergeContext, normalizeConnection, normalizeContact, normalizeContacts, normalizeFolderContext, resolveAccount, setAccountIn } from './context.js';
 export { MAX_FLOWS, normalizeFlow, removeFlowFrom, sameFlow, upsertFlowIn, validateFlows } from './flows.js';
-export { COMMS_DIR, COMMS_KINDS, HIDDEN_FILE, MESSAGE_KINDS, acceptEmail, clientThread, commsKindOf, isEmailPath, isEmailRecordPath, setEmailSummary, setHiddenFromClient } from './comms.js';
+export { COMMS_DIR, COMMS_KINDS, HIDDEN_FILE, MESSAGE_KINDS, TEST_RESULTS, acceptEmail, cleanRefs, cleanTest, clientThread, commsKindOf, isEmailPath, isEmailRecordPath, setEmailSummary, setHiddenFromClient, testHeadline } from './comms.js';
 export { SUMMARY_CLIENT, SUMMARY_FILE, SUMMARY_HISTORY_DIR, SUMMARY_LIMITS, asksIn, commsPaths, hasMoreThanHeadline, messageHeadline, normalizeSummary, readSummary, writeSummary } from './summary.js';
 export { ExcludingFs, RESERVED_DIRS, canHoldFolio, nestedFolioDirs } from './nested.js';
 export { INLINE_KEEP_BYTES, binaryBytes, binaryString, buildEmail, cleanEmailText, decodeEncodedWords, detachParts, detachable, detachedFiles, emailAddress, emailAttachments, emailFileParts, forwardedFrom, forwardedHeaders, helpdeskNotice, looksLikeEmail, parseEmail, parseEmailHeaders, splitForward } from './email.js';
 export { KEEP_LIMITS, SUMMARY_KIND, dataFormat, keepInFolio, parseDelimited, summarizeData } from './data.js';
 export { MAX_SECURE_TEXTS, MIN_SECURE_CHARS, SECRET_REF, replaceTexts, secretRef, secretRefsIn, secureTexts } from './secure.js';
-export { CREDENTIAL_PATTERNS, PROHIBITED_TYPES, describeRemoved, findCredentials, prohibitedIn, scrubText } from './privacy.js';
+export { CREDENTIAL_PATTERNS, PROHIBITED_TYPES, SESSION_PARAMS, describeRemoved, findCredentials, prohibitedIn, scrubText, stripSessionParams, stripSessionParamsFromUrl } from './privacy.js';
 export { MemoryFs, SubFs, normalizePath } from './fs.js';
 export { ConflictError, FolioError, NotFoundError, ValidationError } from './errors.js';
 export { FOLIO_STATUSES, FOLIO_STATUS_LABELS, FOLIO_STATUS_PATTERN, NO_STATUS, folioStatusLabel, statusOrNone, FORMAT, FORMAT_REVISION, createManifest, newFolioId, validateManifest } from './manifest.js';

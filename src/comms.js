@@ -42,10 +42,10 @@ import { authorChannel, ccAudience, ccKey, findCc } from './cc.js';
  */
 
 export const COMMS_DIR = 'comms';
-export const MESSAGE_KINDS = Object.freeze(['comment', 'update', 'agent', 'chat']);
+export const MESSAGE_KINDS = Object.freeze(['comment', 'update', 'agent', 'chat', 'test']);
 export const COMMS_KINDS = Object.freeze([...MESSAGE_KINDS, 'email', 'summary']);
 
-const MESSAGE_FILE = /\.(comment|update|agent|chat)\.json$/i;
+const MESSAGE_FILE = /\.(comment|update|agent|chat|test)\.json$/i;
 // Emails filed before 1.9 are the .eml (or .msg) itself in comms/; they are still read.
 const EMAIL_FILE = /\.(eml|msg|email\.json)$/i;
 const EMAIL_RECORD = /\.email\.json$/i;
@@ -87,17 +87,98 @@ export function messageName(at, text, kind) {
   return `${stamp.slice(0, 17)}-${slug(String(text).split('\n').find((l) => l.trim()) || kind) || kind}.${kind}.json`;
 }
 
+/** The outcomes of a test attempt (SPEC 3.1.2). */
+export const TEST_RESULTS = Object.freeze(['pass', 'fail', 'partial', 'blocked']);
+const TEST_FIELDS = Object.freeze({ tried: 2000, url: 2000, environment: 300, expected: 2000, actual: 4000 });
+const MAX_REFS = 20;
+const REF_FIELDS = Object.freeze({ system: 80, type: 80, id: 300, url: 2000, label: 200 });
+
 /**
- * Write a message to comms/. Text is scrubbed of card numbers and credentials (spec 3.7). Returns
- * { path, message, removed? }.
+ * A test attempt's fields, cleaned (SPEC 3.1.2): { result, tried?, url?, environment?, expected?, actual? }.
+ * Text is scrubbed like a message's, links included. Returns { test, removed, total, links }.
  */
-export async function postMessage(folio, { kind = 'comment', subject = null, text, attachments = [], actor, via = 'folio-lib', at = null, imported = null, ref = null, to = null, cc = null, task = null, drafted = null, repliedOutside = false, delivery = null, fromClient = null }) {
+export function cleanTest(test) {
+  if (!test || typeof test !== 'object' || Array.isArray(test)) throw new ValidationError('A test message carries `test`: { result, tried, url, environment, expected, actual }');
+  const result = String(test.result || '').trim().toLowerCase();
+  if (!TEST_RESULTS.includes(result)) throw new ValidationError(`A test's result is one of ${TEST_RESULTS.join(', ')}`);
+  const out = { result };
+  const removed = {};
+  const links = [];
+  let total = 0;
+  for (const [k, max] of Object.entries(TEST_FIELDS)) {
+    if (test[k] === undefined || test[k] === null) continue;
+    if (typeof test[k] !== 'string') throw new ValidationError(`A test's ${k} is text`);
+    const r = scrubText(test[k].trim(), { links: true });
+    if (!r.text) continue;
+    if (r.text.length > max) throw new ValidationError(`A test's ${k} is at most ${max} characters`);
+    out[k] = r.text;
+    for (const [t, n] of Object.entries(r.removed)) removed[t] = (removed[t] || 0) + n;
+    if (r.links) links.push(...r.links);
+    total += r.total;
+  }
+  if (out.url && !/^https?:\/\//i.test(out.url)) throw new ValidationError("A test's url is a web address (http or https)");
+  return { test: out, removed, total, links };
+}
+
+/**
+ * References to records in other systems that a message rests on (SPEC 3.1.2): a queue message, a hit, a platform
+ * run, a log line. [{ system, id?, type?, url?, label? }], each with a system and an id or a url. Returns
+ * { refs, removed, total, links }.
+ */
+export function cleanRefs(refs) {
+  if (!Array.isArray(refs)) throw new ValidationError('`refs` is a list of { system, id, type?, url?, label? }');
+  if (refs.length > MAX_REFS) throw new ValidationError(`A message has at most ${MAX_REFS} refs`);
+  const removed = {};
+  const links = [];
+  let total = 0;
+  const out = refs.map((ref) => {
+    if (!ref || typeof ref !== 'object' || Array.isArray(ref)) throw new ValidationError('Each ref is { system, id, type?, url?, label? }');
+    const r = {};
+    for (const [k, max] of Object.entries(REF_FIELDS)) {
+      if (ref[k] === undefined || ref[k] === null || ref[k] === '') continue;
+      if (typeof ref[k] !== 'string' && typeof ref[k] !== 'number') throw new ValidationError(`A ref's ${k} is text`);
+      const s = scrubText(String(ref[k]).trim(), { links: true });
+      if (s.text.length > max) throw new ValidationError(`A ref's ${k} is at most ${max} characters`);
+      if (s.text) r[k] = s.text;
+      for (const [t, n] of Object.entries(s.removed)) removed[t] = (removed[t] || 0) + n;
+      if (s.links) links.push(...s.links);
+      total += s.total;
+    }
+    if (!r.system) throw new ValidationError('Each ref names its system (engine9, cloudflare-queue, luminate...)');
+    if (!r.id && !r.url) throw new ValidationError(`A ref to ${r.system} gives its id, its url or both`);
+    if (r.url && !/^https?:\/\//i.test(r.url)) throw new ValidationError("A ref's url is a web address (http or https)");
+    return r;
+  });
+  return { refs: out, removed, total, links };
+}
+
+/**
+ * Write a message to comms/. Text is scrubbed of card numbers, credentials and session parameters in links
+ * (spec 3.7). A test attempt is kind "test" with `test` (cleanTest); any message may carry `refs` (cleanRefs).
+ * Returns { path, message, removed?, links? } (`links`: the links that lost a session parameter).
+ */
+export async function postMessage(folio, { kind = 'comment', subject = null, text, attachments = [], actor, via = 'folio-lib', at = null, imported = null, ref = null, to = null, cc = null, task = null, drafted = null, repliedOutside = false, delivery = null, fromClient = null, test = null, refs = null }) {
   if (!MESSAGE_KINDS.includes(kind)) throw new ValidationError(`A message is one of ${MESSAGE_KINDS.join(', ')}`);
+  if ((kind === 'test') !== Boolean(test)) throw new ValidationError(kind === 'test' ? 'A test message carries `test`: { result, tried, url, environment, expected, actual }' : 'Only a message of kind "test" carries `test`');
+  if (kind === 'test' && (to || fromClient)) throw new ValidationError('A test attempt is for the team; tell the client in a message of its own');
+  const tested = test ? cleanTest(test) : null;
+  const cited = refs && refs.length ? cleanRefs(refs) : null;
+  if ((!text || !String(text).trim()) && tested) text = testHeadline(tested.test);
   if (!text || !String(text).trim()) throw new ValidationError('A message cannot be empty');
   if (to !== null && (!Array.isArray(to) || !to.length || to.some((k) => typeof k !== 'string' || !k))) throw new ValidationError('`to` lists the keys of the client CCs (or the channel thread) a message goes to');
   if (to && fromClient) throw new ValidationError('A message is either to the client or from them');
   if (cc !== null && (!to || !Array.isArray(cc) || cc.some((k) => typeof k !== 'string' || !k))) throw new ValidationError('`cc` lists the keys of the CCs a message to the client was copied to');
-  const { text: clean, removed, total } = scrubText(String(text));
+  const scrubbed = scrubText(String(text), { links: true });
+  const { text: clean } = scrubbed;
+  const removed = { ...scrubbed.removed };
+  const links = [...(scrubbed.links || [])];
+  let total = scrubbed.total;
+  for (const extra of [tested, cited]) {
+    if (!extra) continue;
+    for (const [t, n] of Object.entries(extra.removed)) removed[t] = (removed[t] || 0) + n;
+    links.push(...extra.links);
+    total += extra.total;
+  }
   const when = at || folio.now();
   const message = {
     at: when,
@@ -106,7 +187,9 @@ export async function postMessage(folio, { kind = 'comment', subject = null, tex
     via,
     ...(subject && String(subject).trim() ? { subject: String(subject).replace(/\s+/g, ' ').trim().slice(0, 300) } : {}),
     text: clean,
+    ...(tested ? { test: tested.test } : {}),
     ...(attachments.length ? { attachments } : {}),
+    ...(cited ? { refs: cited.refs } : {}),
     ...(imported ? { imported } : {}),
     ...(ref ? { ref } : {}),
     ...(to ? { to: [...new Set(to)] } : {}),
@@ -132,12 +215,19 @@ export async function postMessage(folio, { kind = 'comment', subject = null, tex
       await folio.fs.write(path, json(message), { ifMatch: null, contentType: 'application/json' });
       // Hosts are told about new messages (to pass them on to the folio's CCs); imported history is not news.
       if (folio.onMessage && !imported) await folio.onMessage({ path, ...message });
-      return { path, message, ...(total ? { removed } : {}) };
+      return { path, message, ...(total ? { removed } : {}), ...(links.length ? { links } : {}) };
     } catch (e) {
       if (e?.code !== 'conflict') throw e;
     }
   }
   throw new ValidationError('Could not find a free name in comms/');
+}
+
+/** "Fail: Donation on form 15221 in preview" — a test message's headline when none was written. */
+export function testHeadline(test) {
+  const word = { pass: 'Pass', fail: 'Fail', partial: 'Partial pass', blocked: 'Blocked' }[test.result] || test.result;
+  const what = String(test.tried || test.url || '').split('\n')[0].trim();
+  return what ? `${word}: ${what.length > 200 ? `${what.slice(0, 199)}…` : what}` : `Test: ${word.toLowerCase()}`;
 }
 
 async function refHash(s) {
@@ -262,7 +352,7 @@ export async function readComms(folio, { limit = 200, maxChars = 4000, read, cc 
       continue;
     }
     const text = String(m.text || '');
-    items.push({ kind, path, at: m.at || dateFromName(path), author: m.author || { type: 'unknown' }, via: m.via, ...(m.subject ? { subject: String(m.subject) } : {}), text: text.slice(0, maxChars), ...(text.length > maxChars ? { truncated: true } : {}), ...(m.attachments ? { attachments: m.attachments } : {}), ...(Array.isArray(m.to) && m.to.length ? { to: m.to.map(String) } : {}), ...(Array.isArray(m.cc) && m.cc.length ? { cc: m.cc.map(String) } : {}), ...(m.imported ? { imported: m.imported } : {}), ...(m.task ? { task: m.task } : {}), ...(m.drafted ? { drafted: m.drafted } : {}), ...(m.replied_outside ? { replied_outside: true } : {}), ...(m.delivery ? { delivery: m.delivery } : {}), ...(m.from_client ? { from_client: m.from_client } : {}) });
+    items.push({ kind, path, at: m.at || dateFromName(path), author: m.author || { type: 'unknown' }, via: m.via, ...(m.subject ? { subject: String(m.subject) } : {}), text: text.slice(0, maxChars), ...(text.length > maxChars ? { truncated: true } : {}), ...(m.test ? { test: m.test } : {}), ...(m.attachments ? { attachments: m.attachments } : {}), ...(Array.isArray(m.refs) && m.refs.length ? { refs: m.refs } : {}), ...(Array.isArray(m.to) && m.to.length ? { to: m.to.map(String) } : {}), ...(Array.isArray(m.cc) && m.cc.length ? { cc: m.cc.map(String) } : {}), ...(m.imported ? { imported: m.imported } : {}), ...(m.task ? { task: m.task } : {}), ...(m.drafted ? { drafted: m.drafted } : {}), ...(m.replied_outside ? { replied_outside: true } : {}), ...(m.delivery ? { delivery: m.delivery } : {}), ...(m.from_client ? { from_client: m.from_client } : {}) });
   }
   // Credit messages from the folio's CCs: an email from a CC'd address, a reply from a CC'd Slack channel.
   if (cc.length)

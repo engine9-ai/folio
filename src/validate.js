@@ -1,5 +1,5 @@
 import { validateManifest } from './manifest.js';
-
+import { TEST_RESULTS } from './comms.js';
 import { findCredentials, prohibitedIn } from './privacy.js';
 import { KEEP_LIMITS } from './data.js';
 import { validateTaskRecord } from './tasks.js';
@@ -35,10 +35,13 @@ export async function validateFolio(fs) {
   const files = await fs.list();
 
   // Messages in comms/ must be readable.
-  for (const path of files.filter((f) => /^comms\/[^/]+\.(comment|update|agent|chat)\.json$/.test(f))) {
+  for (const path of files.filter((f) => /^comms\/[^/]+\.(comment|update|agent|chat|test)\.json$/.test(f))) {
     try {
       const m = JSON.parse((await fs.read(path)).text);
       if (typeof m.text !== 'string' || Number.isNaN(Date.parse(m.at))) add('warning', 'message_shape', path, 'A message needs "at" (a timestamp) and "text"');
+      if (path.endsWith('.test.json') && !TEST_RESULTS.includes(m.test?.result)) add('warning', 'test_shape', path, `A test message needs "test" with a result (${TEST_RESULTS.join(', ')})`);
+      // Files named on a message that never arrived (an upload link that was not used, say).
+      for (const a of Array.isArray(m.attachments) ? m.attachments : []) if (typeof a === 'string' && a.startsWith('attachments/') && !files.includes(a)) add('warning', 'message_attachment_missing', path, `${a} is attached but not in the folio`);
     } catch (e) {
       add('error', 'message_json', path, `Not valid JSON: ${e.message}`);
     }

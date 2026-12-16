@@ -257,7 +257,7 @@ export async function planMerge(target, source, choose = {}) {
     subfolios.push({ dir, to });
   }
 
-  const messages = files.filter((f) => !f.skip && /^comms\/[^/]+\.(email|comment|update|agent|chat)\.json$/.test(f.from)).length;
+  const messages = files.filter((f) => !f.skip && /^comms\/[^/]+\.(email|comment|update|agent|chat|test)\.json$/.test(f.from)).length;
   const clientCcs = (x) => (x.cc || []).filter((c) => c.audience === 'client').length;
   if (clientCcs(t) && clientCcs(s)) warnings.push('Both folios have client CCs: after the merge each client’s contacts see the other’s client thread.');
   return {

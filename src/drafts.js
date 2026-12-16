@@ -54,7 +54,7 @@ function checkText(text) {
   const t = String(text ?? '');
   if (!t.trim()) throw new ValidationError('A draft cannot be empty');
   if (t.length > MAX_DRAFT) throw new ValidationError(`A draft is at most ${MAX_DRAFT} characters`);
-  return scrubText(t);
+  return scrubText(t, { links: true });
 }
 
 const SUBJECT_LINE = /^\s*subject:[ \t]*([^\r\n]*)\r?\n(?:[ \t]*\r?\n)?/i;

@@ -469,7 +469,7 @@ export async function addItem(folio, item, { folder, actor = { type: 'unknown' }
 
   if (c.kind === 'note') {
     const raw = String(item.text ?? new TextDecoder().decode(toBytes(item.data)));
-    const { text, removed, total } = scrubText(raw);
+    const { text, removed, total } = scrubText(raw, { links: true });
     const note = total ? ` (removed ${describeRemoved(removed)})` : '';
     const explicit = c.chosen && !c.comment;
     if (c.comment) {
