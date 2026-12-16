@@ -158,7 +158,7 @@ export function cleanRefs(refs) {
  * (spec 3.7). A test attempt is kind "test" with `test` (cleanTest); any message may carry `refs` (cleanRefs).
  * Returns { path, message, removed?, links? } (`links`: the links that lost a session parameter).
  */
-export async function postMessage(folio, { kind = 'comment', subject = null, text, attachments = [], actor, via = 'folio-lib', at = null, imported = null, ref = null, to = null, cc = null, task = null, drafted = null, repliedOutside = false, delivery = null, fromClient = null, test = null, refs = null }) {
+export async function postMessage(folio, { kind = 'comment', subject = null, text, attachments = [], actor, via = 'folio-lib', at = null, imported = null, ref = null, to = null, cc = null, task = null, drafted = null, repliedOutside = false, clientContact = false, delivery = null, fromClient = null, test = null, refs = null }) {
   if (!MESSAGE_KINDS.includes(kind)) throw new ValidationError(`A message is one of ${MESSAGE_KINDS.join(', ')}`);
   if ((kind === 'test') !== Boolean(test)) throw new ValidationError(kind === 'test' ? 'A test message carries `test`: { result, tried, url, environment, expected, actual }' : 'Only a message of kind "test" carries `test`');
   if (kind === 'test' && (to || fromClient)) throw new ValidationError('A test attempt is for the team; tell the client in a message of its own');
@@ -200,6 +200,7 @@ export async function postMessage(folio, { kind = 'comment', subject = null, tex
     ...(task ? { task } : {}),
     ...(drafted ? { drafted } : {}),
     ...(repliedOutside ? { replied_outside: true } : {}),
+    ...(clientContact && !repliedOutside && !to && !fromClient ? { client_contact: true } : {}),
     ...(delivery && typeof delivery === 'object' ? { delivery } : {}),
     ...(fromClient && typeof fromClient === 'object' ? { from_client: fromClient } : {}),
   };
@@ -260,6 +261,7 @@ function emailItem(path, m, maxChars) {
     ...(text.length > maxChars ? { truncated: true } : {}),
     ...(m.trimmed ? { cleaned: true } : {}),
     ...(m.summary?.text ? { summary: m.summary.text, summary_by: m.summary.by || null } : {}),
+    ...(m.reply && typeof m.reply.expected === 'boolean' ? { reply: m.reply } : {}),
     ...(Array.isArray(m.attachments) && m.attachments.length ? { attachments: m.attachments.map((a) => a.path).filter(Boolean) } : {}),
     ...(m.original?.path ? { original: m.original.path } : {}),
     ...(m.full_chars ? { full_chars: m.full_chars } : {}),
@@ -355,7 +357,7 @@ export async function readComms(folio, { limit = 200, maxChars = 4000, read, cc 
       continue;
     }
     const text = String(m.text || '');
-    items.push({ kind, path, at: utcTimestamp(m.at) || dateFromName(path), author: m.author || { type: 'unknown' }, via: m.via, ...(m.subject ? { subject: String(m.subject) } : {}), text: text.slice(0, maxChars), ...(text.length > maxChars ? { truncated: true } : {}), ...(m.test ? { test: m.test } : {}), ...(m.attachments ? { attachments: m.attachments } : {}), ...(Array.isArray(m.refs) && m.refs.length ? { refs: m.refs } : {}), ...(Array.isArray(m.to) && m.to.length ? { to: m.to.map(String) } : {}), ...(Array.isArray(m.cc) && m.cc.length ? { cc: m.cc.map(String) } : {}), ...(m.imported ? { imported: m.imported } : {}), ...(m.task ? { task: m.task } : {}), ...(m.drafted ? { drafted: m.drafted } : {}), ...(m.replied_outside ? { replied_outside: true } : {}), ...(m.delivery ? { delivery: m.delivery } : {}), ...(m.from_client ? { from_client: m.from_client } : {}) });
+    items.push({ kind, path, at: utcTimestamp(m.at) || dateFromName(path), author: m.author || { type: 'unknown' }, via: m.via, ...(m.subject ? { subject: String(m.subject) } : {}), text: text.slice(0, maxChars), ...(text.length > maxChars ? { truncated: true } : {}), ...(m.test ? { test: m.test } : {}), ...(m.attachments ? { attachments: m.attachments } : {}), ...(Array.isArray(m.refs) && m.refs.length ? { refs: m.refs } : {}), ...(Array.isArray(m.to) && m.to.length ? { to: m.to.map(String) } : {}), ...(Array.isArray(m.cc) && m.cc.length ? { cc: m.cc.map(String) } : {}), ...(m.imported ? { imported: m.imported } : {}), ...(m.task ? { task: m.task } : {}), ...(m.drafted ? { drafted: m.drafted } : {}), ...(m.replied_outside ? { replied_outside: true } : {}), ...(m.client_contact ? { client_contact: true } : {}), ...(m.reply && typeof m.reply.expected === 'boolean' ? { reply: m.reply } : {}), ...(m.delivery ? { delivery: m.delivery } : {}), ...(m.from_client ? { from_client: m.from_client } : {}) });
   }
   // Credit messages from the folio's CCs: an email from a CC'd address, a reply from a CC'd Slack channel.
   if (cc.length)
@@ -388,14 +390,15 @@ function forwardedFields(from, text) {
  * Which thread an item is in. Sent to client CCs: client, out. From a client CC: client, in. An email from anyone
  * not on the team: client, in (the ticket that started it, a forwarded complaint). An email from the team to someone
  * outside it, with the folio CC'd (a reply sent from someone's own mail): client, out. A note that the client was
- * answered outside Folio (replied_outside) stays with the team but counts as a reply for the timing. What the
+ * answered outside Folio (replied_outside), or a team update that records talking with the client (client_contact: a
+ * meeting, a call), stays with the team but counts as a reply for the timing. What the
  * client wrote on a manual channel, copied in (from_client): client, in. Everything else: team.
  */
 function threadOf(it, cc, team) {
   if (Array.isArray(it.to) && it.to.length) return { thread: 'client', direction: 'out' };
   if (it.from_client) return { thread: 'client', direction: 'in' };
   if (it.kind === 'summary') return { thread: 'team' };
-  if (it.replied_outside) return { thread: 'team', counts_as_reply: true };
+  if (it.replied_outside || it.client_contact) return { thread: 'team', counts_as_reply: true };
   const hit = it.cc ? cc.find((c) => ccKey(c) === it.cc) : null;
   // An email from a team CC still goes through the email rules below: it may forward the client's message in.
   if (hit && !(it.kind === 'email' && ccAudience(hit) === 'team')) return ccAudience(hit) === 'team' ? { thread: 'team' } : { thread: 'client', direction: 'in' };
@@ -506,12 +509,35 @@ export async function setHiddenFromClient(folio, path, hidden = true, { actor = 
 }
 
 /**
- * The timing of the client thread, from readComms' items (oldest first), or null when there is none:
- *   { waiting: "us" | "client", since,          who is waiting, and since when: "us" since the first client message
- *                                               not yet answered, "client" since the last thing sent to them
- *     first_in, first_reply, last_in, last_out, the first client message, the first answer after it, the latest each way
- *     unanswered,                               client messages since the last thing sent to them
- *     sent, received }                          counts each way
+ * Does this message from the client ask something of the team? `reply.expected` when someone (a person, an agent, the
+ * host's model) said so (setReply); otherwise the message's own words: a question (a question mark outside links) or
+ * a request ("can you", "could you"...). The message that opens the client thread counts unless said otherwise: a
+ * new request is waiting for an answer whatever its words.
+ */
+export function expectsReply(m, { opening = false } = {}) {
+  if (m?.reply && typeof m.reply.expected === 'boolean') return m.reply.expected;
+  if (opening) return true;
+  return asksSomething(m?.text);
+}
+
+/** Whether text (what someone wrote, not the history it quotes) asks a question or makes a request. */
+export function asksSomething(text) {
+  let t = String(text || '');
+  // The sender's own words: quoted history and what follows "On … wrote:" / an Outlook header block are not theirs.
+  const cut = /^(?:On .{4,200}wrote:\s*$|-{2,}\s*Original Message\s*-{2,}|From: .+\r?\n(?:Sent|Date): )/im.exec(t);
+  if (cut) t = t.slice(0, cut.index);
+  t = t.replace(/^>.*$/gm, '').replace(/\b(?:https?:\/\/|www\.)\S+/gi, ' ').replace(/\S+\?\S*=\S*/g, ' ');
+  if (/\?(?=\s|$|["'”’)\]])/.test(t)) return true;
+  return /\b(?:can|could|would|will) (?:you|someone|we get)\b/i.test(t);
+}
+
+/**
+ * The client thread's timing (SPEC 5.7.1), from the conversation (comms(), oldest first): who is waiting on whom
+ * and since when. The client waits on us from the first message after our last answer that asks something of us
+ * (expectsReply); a message that only answers, informs or delivers does not start the clock. We wait on the client
+ * when our message (or a recorded contact: a meeting, a call) is the last word. `waiting`: "us", "client" or "none"
+ * (they wrote last and asked nothing). `ask` ({ path, at, who, name, text }) is the message the client waits on.
+ * null when there is no client conversation.
  */
 export function clientThread(items) {
   const client = (items || []).filter((m) => m.at && !m.hidden_from_client && !m.pending && (m.thread === 'client' || m.counts_as_reply));
@@ -521,11 +547,13 @@ export function clientThread(items) {
   let last_in = null;
   let last_out = null;
   let pending = null;
+  let ask = null;
   let unanswered = 0;
   let sent = 0;
   let received = 0;
   let answered_outside = 0;
   let last_outside = null;
+  let contacted = false;
   for (const m of client) {
     if (m.direction === 'out' || m.counts_as_reply) {
       if (m.counts_as_reply) {
@@ -533,19 +561,56 @@ export function clientThread(items) {
         last_outside = { at: m.at, path: m.path, note: String(m.text || '').slice(0, 500), by: m.author?.on_behalf_of || m.author?.id || null };
       } else sent++;
       last_out = m.at;
+      contacted = true;
       if (first_in && !first_reply) first_reply = m.at;
       pending = null;
+      ask = null;
       unanswered = 0;
     } else {
       received++;
       last_in = m.at;
       if (!first_in) first_in = m.at;
-      if (!pending) pending = m.at;
+      if (!expectsReply(m, { opening: !contacted && received === 1 })) continue;
+      if (!pending) {
+        pending = m.at;
+        const raw = m.kind === 'email' ? m.forwarded_from || m.from : m.author?.id;
+        const who = (/<([^>]+)>/.exec(String(raw || ''))?.[1] || String(raw || '')).trim().toLowerCase() || null;
+        const name = m.author?.name || /^\s*"?([^"<]+?)"?\s*</.exec(String(raw || ''))?.[1]?.trim() || null;
+        const said = m.reply?.ask || m.summary || null;
+        ask = { path: m.path, at: m.at, who, ...(name ? { name } : {}), ...(said ? { text: String(said).slice(0, 300) } : {}), ...(m.subject ? { subject: String(m.subject).slice(0, 200) } : {}) };
+      }
       unanswered++;
     }
   }
-  const waiting = pending ? 'us' : 'client';
-  return { waiting, since: pending || last_out, first_in, first_reply, last_in, last_out, unanswered, sent, received, ...(answered_outside ? { answered_outside, last_outside } : {}) };
+  const waiting = pending ? 'us' : last_out && (!last_in || last_out >= last_in) ? 'client' : 'none';
+  return { v: 2, waiting, since: pending || (waiting === 'client' ? last_out : last_in), ...(ask ? { ask } : {}), first_in, first_reply, last_in, last_out, unanswered, sent, received, ...(answered_outside ? { answered_outside, last_outside } : {}) };
+}
+
+/**
+ * Say whether a message from the client (an email in comms/, or a client reply copied in) asks something of the
+ * team: `expected` true or false, `ask` the question in a line. `onlyIfMissing` keeps what is there (a host's model
+ * never overrides a person or an agent). Returns { path, reply }, or null when one was kept.
+ */
+export async function setReply(folio, path, { expected, ask = null } = {}, { actor = null, by = null, onlyIfMissing = false } = {}) {
+  const p = String(path || '').replace(/^\/+/, '');
+  if (!p.startsWith(`${COMMS_DIR}/`) || p.slice(COMMS_DIR.length + 1).includes('/') || !(EMAIL_RECORD.test(p) || MESSAGE_FILE.test(p))) throw new ValidationError('Give the path of a message in comms/ (comms/*.email.json, or a client reply copied in)');
+  if (typeof expected !== 'boolean') throw new ValidationError('`expected`: true when the message asks something of the team, false when it does not');
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const cur = await folio.fs.read(p);
+    const m = parseRecord(cur);
+    if (!m) throw new ValidationError(`${p} is not a message in this folio`);
+    if (onlyIfMissing && m.reply && typeof m.reply.expected === 'boolean') return null;
+    const actorRef = actor ? { type: actor.type || 'unknown', id: actor.id ?? null, ...(actor.name ? { name: actor.name } : {}), ...(actor.on_behalf_of ? { on_behalf_of: actor.on_behalf_of } : {}) } : { type: 'unknown' };
+    const line = expected && ask ? scrubText(String(ask).replace(/\s+/g, ' ').trim()).text.slice(0, 300) : '';
+    m.reply = { expected, ...(line ? { ask: line } : {}), by: by || actorRef, at: folio.now() };
+    try {
+      await folio.fs.write(p, json(m), { ifMatch: cur.etag, contentType: 'application/json' });
+      return { path: p, reply: m.reply };
+    } catch (e) {
+      if (e?.code !== 'conflict') throw e;
+    }
+  }
+  throw new ValidationError('Someone else changed that message at the same time; try again');
 }
 
 const isoOf = (d) => utcTimestamp(d);

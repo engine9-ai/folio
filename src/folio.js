@@ -13,7 +13,7 @@ import { ExcludingFs, canHoldFolio, nestedFolioDirs } from './nested.js';
 import { SubFs, normalizePath } from './fs.js';
 import { TEXT_FORMATS, textFormatOf } from './text-format.js';
 import { parseJsonText, planImport } from './import.js';
-import { COMMS_DIR, acceptEmail, clientThread, isEmailPath, isEmailRecordPath, messageName, postMessage, testHeadline, readComms, setEmailSummary, setHiddenFromClient } from './comms.js';
+import { COMMS_DIR, acceptEmail, clientThread, isEmailPath, isEmailRecordPath, messageName, postMessage, testHeadline, readComms, setEmailSummary, setHiddenFromClient, setReply } from './comms.js';
 import { cleanSubject, discardDraft, draftChannel, editDraft, listDrafts, readDraft, splitSubject, writeDraft } from './drafts.js';
 import { DEFAULT_CHANNEL, channelDef, checkSameChannel, checkUrl, isThreadKey, normalizeChannel, resolveChannel, threadKey } from './channels.js';
 import { emptyTrash, listTrash, moveToTrash, restoreFromTrash } from './trash.js';
@@ -439,7 +439,7 @@ export class Folio {
    * ({ result, tried, url, environment, expected, actual }); any message may carry `refs`, records in other systems
    * it rests on ([{ system, id, type?, url?, label? }]).
    */
-  async post(kind, text, { subject = null, attachments = [], files = [], actor = defaultActor, via = 'folio-lib', at, to = null, cc = null, drafted = null, delivery = null, test = null, refs = null } = {}) {
+  async post(kind, text, { subject = null, attachments = [], files = [], actor = defaultActor, via = 'folio-lib', at, to = null, cc = null, drafted = null, delivery = null, test = null, refs = null, clientContact = false } = {}) {
     const keys = to === null || to === undefined || to === false ? null : await this.clientRecipients(to);
     const when = at || this.now();
     const paths = [...attachments];
@@ -453,7 +453,7 @@ export class Folio {
         paths.push(...results.map((r) => r.path));
       }
     }
-    return postMessage(this, { kind, subject, text, attachments: paths, actor, via, at: when, to: keys, cc: cc?.length ? cc : null, drafted, delivery, test, refs });
+    return postMessage(this, { kind, subject, text, attachments: paths, actor, via, at: when, to: keys, cc: cc?.length ? cc : null, drafted, delivery, test, refs, clientContact });
   }
 
   /**
@@ -1151,6 +1151,14 @@ export class Folio {
    */
   setEmailSummary(path, text, { actor = defaultActor, by = null, onlyIfMissing = false } = {}) {
     return setEmailSummary(this, path, text, { actor, by, onlyIfMissing });
+  }
+
+  /**
+   * Say whether a message from the client asks something of the team (comms.js setReply): { expected, ask }, by
+   * `actor` (or `by`, a model). "No reply needed" is expected: false. `onlyIfMissing` keeps one already there.
+   */
+  setReply(path, reply, { actor = defaultActor, by = null, onlyIfMissing = false } = {}) {
+    return setReply(this, path, reply, { actor, by, onlyIfMissing });
   }
 
   /**

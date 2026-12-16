@@ -168,7 +168,7 @@ test('the client thread interleaves with the team’s and keeps its own timing',
   await folio.addCc('#staff', { actor, audience: 'team' });
   const eml = (h, body) => `From: Tim Thornburg <tim@pursuant.com>\r\nTo: support@frakture.com\r\nSubject: Donate button broken\r\nDate: ${h}\r\nMessage-ID: <${body.length}@p.com>\r\n\r\n${body}\r\n`;
   await folio.add({ name: 'a.eml', type: 'message/rfc822', data: eml('Mon, 09 Nov 2026 09:00:00 +0000', 'The donate button is broken.') }, { actor });
-  assert.deepEqual(await folio.clientThread(), { waiting: 'us', since: '2026-11-09T09:00:00.000Z', first_in: '2026-11-09T09:00:00.000Z', first_reply: null, last_in: '2026-11-09T09:00:00.000Z', last_out: null, unanswered: 1, sent: 0, received: 1 });
+  assert.deepEqual(await folio.clientThread(), { v: 2, waiting: 'us', since: '2026-11-09T09:00:00.000Z', ask: { path: (await folio.comms()).find((m) => m.kind === 'email').path, at: '2026-11-09T09:00:00.000Z', who: 'tim@pursuant.com', name: 'Tim Thornburg', subject: 'Donate button broken' }, first_in: '2026-11-09T09:00:00.000Z', first_reply: null, last_in: '2026-11-09T09:00:00.000Z', last_out: null, unanswered: 1, sent: 0, received: 1 });
   t = '2026-11-09T09:05:00.000Z';
   await folio.comment('Got it, looking now.', { actor, to: 'client' });
   t = '2026-11-09T10:00:00.000Z';
@@ -192,7 +192,9 @@ test('the client thread interleaves with the team’s and keeps its own timing',
   const isTeam = (channel, address) => channel === 'email' && address.endsWith('@frakture.com');
   assert.equal((await folio.comms({ team: isTeam })).pop().thread, 'team');
   assert.equal((await folio.clientThread({ team: isTeam })).waiting, 'client');
-  assert.equal((await folio.clientThread()).waiting, 'us', 'without the team rule, an unknown sender counts as the client');
+  const loose = await folio.clientThread();
+  assert.equal(loose.received, 3, 'without the team rule, an unknown sender counts as the client');
+  assert.equal(loose.waiting, 'none', 'their fyi asks nothing');
 });
 
 test('a folio with no client conversation has no client thread', async () => {

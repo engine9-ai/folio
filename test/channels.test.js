@@ -132,6 +132,8 @@ test('a reply copied in from Asana is the client’s, reopens the folio, and is 
   const item = (await folio.comms({ team })).find((m) => m.path === r.path);
   assert.equal(item.thread, 'client');
   assert.equal(item.direction, 'in');
+  assert.equal((await folio.clientThread({ team })).waiting, 'none', 'an answer that asks nothing leaves nobody waiting');
+  await folio.recordClientReply('Could you confirm the file format?', { from: 'Michelle Hertel', ref: `${TASK}/comment/3`, actor: agent });
   assert.equal((await folio.clientThread({ team })).waiting, 'us');
   const client = await folio.clientComms({ team });
   assert.equal(client.at(-1).from, 'Michelle Hertel');
