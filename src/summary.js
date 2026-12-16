@@ -160,6 +160,31 @@ export async function removeSummary(folio) {
 const ASK = /^\s*(?:[-*]\s+)?(?:\*\*)?for\s+([^:*\n]{1,60}?)(?:\*\*)?\s*:\s*(?:\*\*)?\s*(.+)$/i;
 
 /**
+ * A one-line summary of what a folio is, from its description (README text): the first sentence of its first
+ * paragraph of prose, headings skipped, Markdown emphasis and links reduced to their text. Undefined when the
+ * description starts with no prose (a list, a table, code). At most `max` characters.
+ */
+export function summaryFromDescription(description, { max = 200 } = {}) {
+  const blocks = String(description ?? '').replace(/\r\n?/g, '\n').split(/\n\s*\n/);
+  for (const block of blocks) {
+    const lines = block.split('\n').map((l) => l.trim()).filter((l) => l && !/^#{1,6}\s/.test(l));
+    if (!lines.length) continue;
+    if (/^(?:[-*+]\s|\d+[.)]\s|```|~~~|\||>|<)/.test(lines[0])) return undefined;
+    const prose = lines
+      .join(' ')
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/\*\*|__|`/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!prose) continue;
+    const sentence = /^(.+?[.!?])(?:\s|$)/.exec(prose);
+    const one = sentence ? sentence[1] : prose;
+    return one.length > max ? `${one.slice(0, max - 1).trimEnd()}…` : one;
+  }
+  return undefined;
+}
+
+/**
  * A message's headline: its first line when that is a sentence on its own (the writing rule asks for one, then a
  * blank line), else its first sentence. Markdown emphasis and a leading heading mark are dropped. At most `max`
  * characters.

@@ -28,7 +28,7 @@ export { TRASH_DIR, isTrashPath, trashRefusal } from './trash.js';
 export { AGENTS_FILE, CONTEXT_SLOTS, FOLDER_FILE, FOLDER_FORMAT, changeContacts, changeFolderContext, mergeContext, normalizeConnection, normalizeContact, normalizeContacts, normalizeFolderContext, resolveAccount, setAccountIn } from './context.js';
 export { MAX_FLOWS, normalizeFlow, removeFlowFrom, sameFlow, upsertFlowIn, validateFlows } from './flows.js';
 export { COMMS_DIR, COMMS_KINDS, HIDDEN_FILE, MESSAGE_KINDS, TEST_RESULTS, acceptEmail, cleanRefs, cleanTest, clientThread, commsKindOf, isEmailPath, isEmailRecordPath, setEmailSummary, setHiddenFromClient, testHeadline } from './comms.js';
-export { SUMMARY_CLIENT, SUMMARY_FILE, SUMMARY_HISTORY_DIR, SUMMARY_LIMITS, asksIn, commsPaths, hasMoreThanHeadline, messageHeadline, normalizeSummary, readSummary, writeSummary } from './summary.js';
+export { SUMMARY_CLIENT, SUMMARY_FILE, SUMMARY_HISTORY_DIR, SUMMARY_LIMITS, asksIn, commsPaths, hasMoreThanHeadline, messageHeadline, normalizeSummary, readSummary, summaryFromDescription, writeSummary } from './summary.js';
 export { ExcludingFs, RESERVED_DIRS, canHoldFolio, nestedFolioDirs } from './nested.js';
 export { INLINE_KEEP_BYTES, binaryBytes, binaryString, buildEmail, cleanEmailText, decodeEncodedWords, detachParts, detachable, detachedFiles, emailAddress, emailAttachments, emailFileParts, forwardedFrom, forwardedHeaders, helpdeskNotice, looksLikeEmail, parseEmail, parseEmailHeaders, splitForward } from './email.js';
 export { KEEP_LIMITS, SUMMARY_KIND, dataFormat, keepInFolio, parseDelimited, summarizeData } from './data.js';

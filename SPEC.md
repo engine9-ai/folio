@@ -3,6 +3,8 @@
 
 > **Status.** This is the working specification as finalised in the 2 November 2026 product conversation. It supersedes the earlier draft. It remains a living document: where a decision here conflicts with an earlier idea, this document wins. Scope for the first release is in [section 19](#19-version-1-scope-and-deferred-work).
 >
+> **Changes on 16 December 2026 (new sub-folios start Active):** a folio created inside another starts `active`, as a top-level one does, unless a status is given (one inside a folio with no status still starts with none). Backlog is always a decision (GUIDE.md). A folio created with a description and no one-line `summary` takes the description's first sentence (3.3).
+>
 > **Changes on 15 December 2026 (the folio's summary):** a folio may carry a **summary** in `summary.json` (5.10): where the work stands, each person's open items with the message they came from, and whether `README.md` is still right. Agents rewrite it whenever they post; a host's model may refresh it after people's updates. It is for the team: like every file, a client never sees it. It takes over the job `CONTEXT.md` was described as doing (3.3), which is now optional longer notes. Messages follow a writing rule: a one-line headline first, and each ask on its own line as "For <name>: …" (5.10.1). `folio.json`'s `summary` stays the one line saying what the folio is.
 >
 > **Changes on 15 December 2026 (unknown senders):** an email to a folio from someone with no access may be filed there **pending** rather than held elsewhere: in the conversation, but out of the client thread and its timing until a person accepts it (`acceptEmail`, 8.1.4).
@@ -314,7 +316,7 @@ listed there. A client folder with one engine9 connection needs nothing more: ev
 `folio.json` is the machine-readable manifest at the folder root. It provides durable information such as:
 
 - Stable folio ID and a title.
-- A one-line `summary` of what the folio is (where the work stands is `summary.json`, 5.10), its purpose, and desired outcome.
+- A one-line `summary` of what the folio is (where the work stands is `summary.json`, 5.10), its purpose, and desired outcome. A folio created with a description and no summary takes the description's first sentence (`summaryFromDescription`).
 - Lifecycle status, type, owner, target date, tags, and relationships to other folios (5.1).
 - Creation and last meaningful update timestamps.
 - Optional key dates.
@@ -495,7 +497,7 @@ A folio's **status** is, after its title, the most important thing about it. It 
 | `draft` | Draft (shown only when used) | Being assembled; not yet real work. |
 | `backlog` | Backlog | Recorded, not scheduled. |
 | `planned` | Planned | Scheduled to start soon. |
-| `active` | Active | Work is proceeding. The default for a new top-level folio; a folio created inside another starts in `backlog`. |
+| `active` | Active | Work is proceeding. The default for a new folio, top-level or created inside another. |
 | `waiting` | Waiting | Progress depends on an external response or decision. |
 | `review` | Review | Delivered for review or approval. |
 | `completed` | Completed | The agreed outcome is delivered; records remain accessible. |
@@ -503,7 +505,7 @@ A folio's **status** is, after its title, the most important thing about it. It 
 
 A folio may use a status of its own (a lowercase word such as `blocked-on-legal`); validation warns, and boards show it as an extra column.
 
-A folio may also have **no status**: `status` is absent from its `folio.json`. Such a folio is not work to be tracked. It has no board column (boards list it beside the columns, as they list folders), its readiness is `none`, and it is left out of counts of open work. It is otherwise a whole folio, with its conversation, files, CCs, email address and sharing, which suits a hierarchy of documentation or reference material. People **add or remove a status** at any time; hosts and the library take `"none"` (or an empty value) to mean removing it, and `none` is never written as a status. A folio created inside a folio with no status starts with none, unless a status is given; otherwise a sub-folio starts in `backlog`. Sending a client a question on such a folio sets only `waiting_on`, and their answer clears it (5.7.4); neither adds a status.
+A folio may also have **no status**: `status` is absent from its `folio.json`. Such a folio is not work to be tracked. It has no board column (boards list it beside the columns, as they list folders), its readiness is `none`, and it is left out of counts of open work. It is otherwise a whole folio, with its conversation, files, CCs, email address and sharing, which suits a hierarchy of documentation or reference material. People **add or remove a status** at any time; hosts and the library take `"none"` (or an empty value) to mean removing it, and `none` is never written as a status. A folio created inside a folio with no status starts with none, unless a status is given; otherwise a sub-folio starts `active`. Sending a client a question on such a folio sets only `waiting_on`, and their answer clears it (5.7.4); neither adds a status.
 
 A folio can be reopened. Closing or archiving a folio must not discard histories, feedback, or artifacts. Moving it between top-level folders is an intentional administrative action involving a fresh permission assessment. `folio.setStatus(status)` changes it; hosts may keep a disposable index of titles and statuses (12.3) and are told of every change through `onManifest`.
 
@@ -886,7 +888,7 @@ Whether a task should itself be a folio (with its own conversation and sharing) 
 
 Folio has no checklists. A list of things to tick off ("Confirm the launch date", "Send the DNS request") is a set of **sub-folios**, one per item, usually of type `action`. A one-line item costs a folio title and nothing more, and has room to grow: a description, an owner, a date, a blocker, a conversation, files. Lists of checkboxes kept elsewhere soon needed exactly that.
 
-- **Ticking an item is its status.** Done is `completed` (with `resolution: completed`); not done is any open status: a new one starts in `backlog` (4.3), and unticking a completed one makes it `active`. Hosts may show a checkbox beside each folio inside a folio for this.
+- **Ticking an item is its status.** Done is `completed` (with `resolution: completed`); not done is any open status: a new one starts `active` (4.3), and unticking a completed one makes it `active`. Hosts may show a checkbox beside each folio inside a folio for this.
 - **Sharing comes with it.** A sub-folio is a folder inside its folio, so whoever can open the folio can open it (access flows down; 3.1.1, 11.2), unless it is restricted on purpose.
 - **Adding to a checklist is refused**, with a message saying to make sub-folios instead (`CHECKLISTS_RETIRED`; over MCP, `update_checklist` answers with it).
 

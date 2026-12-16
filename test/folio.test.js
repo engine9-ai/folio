@@ -27,7 +27,9 @@ test('a sub-folio is a folio inside a folio: its own folder, folio.json and READ
   assert.equal(r.dir, 'password-reset-link-loops-back');
   assert.match(r.id, /^fol-/);
   const m = JSON.parse((await fs.read(`${r.dir}/folio.json`)).text);
-  assert.deepEqual([m.title, m.type, m.status, m.tags], ['Password reset link loops back', 'bug', 'backlog', ['auth', 'mobile']]);
+  assert.deepEqual([m.title, m.type, m.status, m.tags], ['Password reset link loops back', 'bug', 'active', ['auth', 'mobile']]);
+  // No one-line summary given: the description's first sentence.
+  assert.equal(m.summary, 'Seen on Safari only.');
   assert.equal((await fs.read(`${r.dir}/README.md`)).text, '# Password reset link loops back\n\nSeen on Safari only.\n');
   // Same title again: another folder. A title that is one of Folio's own folders gets a suffix.
   assert.equal((await folio.createChild({ title: 'Password reset link loops back' })).dir, 'password-reset-link-loops-back-2');
@@ -110,8 +112,8 @@ test('relationships: loops and self references are refused; unrelate removes', a
 
 test('overview: the folios inside by state, what is ready, tags', async () => {
   const { folio } = await make();
-  await folio.createChild({ title: 'One', tags: ['auth'] });
-  await folio.createChild({ title: 'Two', status: 'active', tags: ['billing'] });
+  await folio.createChild({ title: 'One', status: 'backlog', tags: ['auth'] });
+  await folio.createChild({ title: 'Two', tags: ['billing'] });
   await folio.createChild({ title: 'Three', status: 'completed' });
   const o = await folio.overview();
   assert.deepEqual(o.folios, { total: 3, ready: 1, active: 1, waiting: 0, blocked: 0, draft: 0, completed: 1 });
@@ -241,9 +243,9 @@ test('a folio may have no status: not on a board, not counted as work, and the f
   assert.equal('status' in (await page.folio.edit({ status: '' }, { actor })), false);
   // "none" is never written as a status.
   assert.ok(validateManifest({ ...manifest, status: 'none' }).some((p) => p.code === 'manifest_status'));
-  // A folio in a folio that has a status still starts in Backlog.
+  // A folio in a folio that has a status starts Active.
   const { folio: work } = await make();
-  assert.equal((await work.createChild({ title: 'Step' })).manifest.status, 'backlog');
+  assert.equal((await work.createChild({ title: 'Step' })).manifest.status, 'active');
 });
 
 test('a folio with no status keeps none when it waits on the client and when they answer', async () => {

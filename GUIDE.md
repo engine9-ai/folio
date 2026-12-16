@@ -279,9 +279,9 @@ is an explicit move, not a place to leave things:
 
 - **Talk to the client first.** Tell them it is not scheduled, why, and what would change that, and hear whether they
   agree. Then set the status, and record what was agreed in the conversation.
-- **Starting there is not a decision.** A request a client opens starts as Active. A sub-folio starts in Backlog,
-  and becomes Active when a client is first let into it (shared with them, or sent a message that links to it).
-  Moving it to Backlog after that stands.
+- **Nothing starts there.** Every new folio, a sub-folio included, starts as Active unless a status is given.
+  An internal sub-folio put in Backlog becomes Active when a client is first let into it (shared with them, or sent
+  a message that links to it). Moving it to Backlog after that stands.
 - Agents do not move a client's request to Backlog on their own. Suggest it to the team, and draft the message to the
   client if asked.
 - Internal sub-folios the client cannot see can sit in Backlog without asking anyone.
@@ -401,7 +401,7 @@ Folio has no checklists. **Each thing to tick off is a sub-folio**, usually of t
 the title (`create_folio` with `inside`). It costs nothing more, and when the item turns out to need more (a
 description, an owner, a date, a blocker, a discussion, a file) there is room for it.
 
-- **Ticking it off is its status.** Done is **Completed**; a new one starts in Backlog. On the folio's page each
+- **Ticking it off is its status.** Done is **Completed**; a new one starts Active. On the folio's page each
   folio inside it has a checkbox that does this. The rule under "For agents" still holds: an agent marks a sub-folio
   Completed only when a person asks.
 - **It is shared like the folio.** A sub-folio sits inside its folio, so whoever can open the folio can open it,

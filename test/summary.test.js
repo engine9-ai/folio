@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ConflictError, Folio, MemoryFs, SUMMARY_FILE, ValidationError, asksIn, hasMoreThanHeadline, messageHeadline, normalizeSummary } from '../src/index.js';
+import { ConflictError, Folio, MemoryFs, SUMMARY_FILE, ValidationError, asksIn, hasMoreThanHeadline, messageHeadline, normalizeSummary, summaryFromDescription } from '../src/index.js';
 
 let clock = 0;
 const now = () => new Date(Date.UTC(2026, 11, 14, 20, 0, clock++)).toISOString();
@@ -138,4 +138,12 @@ test('asksIn finds "For <name>:" lines', () => {
     { who: 'Chris', text: 'per-account OK?' },
     { who: 'the client', text: 'confirm the date' },
   ]);
+});
+
+test('summaryFromDescription: the first sentence of the first paragraph of prose', () => {
+  assert.equal(summaryFromDescription('# Agent Coding\n\nFigure out how to have an agent work through a folio. Then more.'), 'Figure out how to have an agent work through a folio.');
+  assert.equal(summaryFromDescription('Goal: when scanning by **audio**, see [what is going on](https://x.y) in each\nfolio.\n\n## 1. Last modified'), 'Goal: when scanning by audio, see what is going on in each folio.');
+  assert.equal(summaryFromDescription('- one\n- two'), undefined);
+  assert.equal(summaryFromDescription(''), undefined);
+  assert.equal(summaryFromDescription('x'.repeat(300)).length, 200);
 });

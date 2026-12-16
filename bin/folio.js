@@ -236,7 +236,7 @@ async function main() {
 
   if (cmd === 'new') {
     if (!flags.title) throw new Error('--title is required');
-    const r = await folio.createChild({ title: String(flags.title), ...(flags.type ? { type: String(flags.type) } : {}), status: flags.status ? String(flags.status) : 'backlog', tags: flags.tags && String(flags.tags), owner: flags.owner && String(flags.owner), description: flags.description && String(flags.description) }, { actor, via });
+    const r = await folio.createChild({ title: String(flags.title), ...(flags.type ? { type: String(flags.type) } : {}), ...(flags.status ? { status: String(flags.status) } : {}), tags: flags.tags && String(flags.tags), owner: flags.owner && String(flags.owner), description: flags.description && String(flags.description) }, { actor, via });
     return out(`Created ${r.id} in ${join(dir, r.dir)}`);
   }
   if (cmd === 'list') {

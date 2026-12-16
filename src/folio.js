@@ -19,7 +19,7 @@ import { DEFAULT_CHANNEL, channelDef, checkSameChannel, checkUrl, isThreadKey, n
 import { emptyTrash, listTrash, moveToTrash, restoreFromTrash } from './trash.js';
 import { TASKS_DIR, TASK_FILE, TASK_OUTPUT_FILE, applyTaskUpdate, createTaskRecord, environmentLabel, isTaskId, isTerminalState, taskDirName, taskOutputText, taskStateLabel, taskSummary, taskTarget } from './tasks.js';
 import { CHECKLIST_FILE, CHECKLISTS_RETIRED, checklistItemStatus, findItem, norm, parseChecklist, removeChecklistItems } from './checklist.js';
-import { readSummary, removeSummary, writeSummary } from './summary.js';
+import { readSummary, removeSummary, summaryFromDescription, writeSummary } from './summary.js';
 import { CC_AUDIENCES, MAX_CC, ccAudience, ccAuthor, ccKey, findCc, normalizeCc, parseCc } from './cc.js';
 
 const json = (o) => JSON.stringify(o, null, 2) + '\n';
@@ -123,8 +123,9 @@ export class Folio {
     if (!title || !String(title).trim()) throw new ValidationError('A folio needs a title');
     if (RESERVED_TYPES.includes(String(fields.type || '').trim().toLowerCase())) throw new ValidationError(RESERVED_TYPE_MESSAGE);
     const clean = (v) => (typeof v === 'string' ? scrubText(v).text.trim() || undefined : v);
-    summary = clean(summary);
     description = clean(description);
+    // No one-line summary given: the description's first sentence says what the folio is (SPEC 3.3).
+    summary = clean(summary) || summaryFromDescription(description);
     if (typeof readme === 'string') readme = scrubText(readme).text;
     for (const k of ['outcome', 'resolution', 'waiting_on']) fields[k] = clean(fields[k]);
     const extra = {};
@@ -402,9 +403,9 @@ export class Folio {
       if (!(await this.root.list(name)).length) dir = name;
     }
     if (!dir) throw new ValidationError('Could not find a free folder name');
-    // A folio inside one with no status starts with none too (a folder-like tree stays that way); otherwise Backlog.
+    // A folio inside one with no status starts with none too (a folder-like tree stays that way); otherwise Active.
     const { title, summary, description, tags, ...fields } = input;
-    const status = 'status' in input ? (statusOrNone(input.status) ?? null) : (await this.manifest()).manifest.status ? 'backlog' : null;
+    const status = 'status' in input ? (statusOrNone(input.status) ?? null) : (await this.manifest()).manifest.status ? 'active' : null;
     delete fields.status;
     const child = await Folio.init(new SubFs(this.root, dir), { title: scrubText(String(title)).text, summary, description: description ? scrubText(String(description)).text : undefined, status, tags, now: this.now, actor, via, ...fields });
     const { manifest } = await child.manifest();
