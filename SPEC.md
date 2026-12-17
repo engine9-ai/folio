@@ -5,6 +5,8 @@
 >
 > **Changes on 16 December 2026 (client waiting):** only a client message that asks something of the team starts the client-waiting clock (5.7.1). A message may say whether it needs a reply (`reply`), set by a host's model, an agent or a person ("No reply needed"); without it, readers look for a question or a request, and the message that opens the thread counts. A team update that records talking with the client (`client_contact`: a meeting, a call) counts as an answer. `clientThread()` gains `waiting: "none"` (the client wrote last and asked nothing) and `ask`, the message the client waits on.
 
+> **Changes on 17 December 2026 (Backlog is a person's decision):** agents never put a folio in `backlog` on their own judgment, internal and product-feedback folios included (GUIDE.md "Backlog is a decision, made by a person"). A host's agent tools may refuse `backlog` unless the call names the person who decided it; folio-server's `create_folio` and `update_folio` take `decided_by` and note the decision in the folio's conversation.
+>
 > **Changes on 16 December 2026 (times):** every time in a folio is stored as an ISO 8601 timestamp in UTC, in one canonical form (3.4.1). Times a caller gives must carry their zone; times from other systems are converted to UTC where they come in.
 >
 > **Changes on 16 December 2026 (new sub-folios start Active):** a folio created inside another starts `active`, as a top-level one does, unless a status is given (one inside a folio with no status still starts with none). Backlog is always a decision (GUIDE.md). A folio created with a description and no one-line `summary` takes the description's first sentence (3.3).

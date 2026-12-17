@@ -283,19 +283,21 @@ boards and out of counts of open work and is shown much like a folder, while kee
 sharing: use it for documentation, reference material or anything else that is not a piece of work. Folios created
 inside it start with no status too. Do not give such a folio a status unless someone asks for one.
 
-### Backlog is a decision, discussed with the client
+### Backlog is a decision, made by a person
 
-Clients see the same status words as the team. To a client, **Backlog** says "not now", so putting their request there
-is an explicit move, not a place to leave things:
+**Backlog** says "not now". Putting work off is a prioritisation call the team makes, so Backlog is always an explicit
+decision by a person, never a place an agent files things:
 
-- **Talk to the client first.** Tell them it is not scheduled, why, and what would change that, and hear whether they
-  agree. Then set the status, and record what was agreed in the conversation.
-- **Nothing starts there.** Every new folio, a sub-folio included, starts as Active unless a status is given.
-  An internal sub-folio put in Backlog becomes Active when a client is first let into it (shared with them, or sent
-  a message that links to it). Moving it to Backlog after that stands.
-- Agents do not move a client's request to Backlog on their own. Suggest it to the team, and draft the message to the
-  client if asked.
-- Internal sub-folios the client cannot see can sit in Backlog without asking anyone.
+- **Nothing starts there.** Every new folio, a sub-folio, an internal one and a product-feedback finding included,
+  starts as Active. Low priority is not Backlog: leave it Active and say so in a tag or its summary.
+- **Agents never choose Backlog.** An agent may suggest it to the person it works for, and sets it only when a person
+  has decided it. Over MCP, `create_folio` and `update_folio` refuse `backlog` without `decided_by` (that person's
+  email), and the move is noted in the folio's conversation ("Moved to Backlog: decided by …").
+- **A client's request: talk to the client first.** Clients see the same status words as the team, and to a client
+  Backlog says "not now". Tell them it is not scheduled, why, and what would change that, and hear whether they agree.
+  Then set the status, and record what was agreed in the conversation. Agents draft that message if asked.
+- An internal sub-folio put in Backlog becomes Active when a client is first let into it (shared with them, or sent a
+  message that links to it). Moving it to Backlog after that stands.
 
 ### Asking the client something: from the sub-folio that needs it
 
