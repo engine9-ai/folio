@@ -5,6 +5,8 @@
 >
 > **Changes on 16 December 2026 (client waiting):** only a client message that asks something of the team starts the client-waiting clock (5.7.1). A message may say whether it needs a reply (`reply`), set by a host's model, an agent or a person ("No reply needed"); without it, readers look for a question or a request, and the message that opens the thread counts. A team update that records talking with the client (`client_contact`: a meeting, a call) counts as an answer. `clientThread()` gains `waiting: "none"` (the client wrote last and asked nothing) and `ask`, the message the client waits on.
 
+> **Changes on 19 December 2026 (content):** a folio with no status has a name, **content** (2, 4.3; GUIDE.md "Content: a folio that is not work"). The format is unchanged: no status is still the only marker, with no type or field for it.
+>
 > **Changes on 17 December 2026 (Backlog is a person's decision):** agents never put a folio in `backlog` on their own judgment, internal and product-feedback folios included (GUIDE.md "Backlog is a decision, made by a person"). A host's agent tools may refuse `backlog` unless the call names the person who decided it; folio-server's `create_folio` and `update_folio` take `decided_by` and note the decision in the folio's conversation.
 >
 > **Changes on 16 December 2026 (times):** every time in a folio is stored as an ISO 8601 timestamp in UTC, in one canonical form (3.4.1). Times a caller gives must carry their zone; times from other systems are converted to UTC where they come in.
@@ -92,7 +94,8 @@ The application uses clear, stable terminology.
 | Term | Definition |
 |---|---|
 | **Client** | Who the work is for, in both senses: the organisation (a top-level folder, with sub-folders for its parts or sub-accounts) and the people on its side (the client CC list, the client thread, the client view). See 2.3. |
-| **Folio** | One self-contained folder representing a bounded body of work. |
+| **Folio** | One self-contained folder. With a status, it represents a bounded body of work; without one, it is content (4.3). |
+| **Content** | A folio with no status: something kept and updated rather than finished, such as a guide, a catalogue entry or reference notes. It is never open work (4.3). |
 | **Folio type** | Why a folio exists: a project, a request, a bug, a support request, a review... A folio may have no type. `task` is not a folio type (5.8). |
 | **Relationship** | A connection between folios, such as blocked by, related, or discovered from. |
 | **Execution record** | Optional fine-grained steps, actions, or agent runs undertaken to advance a folio; not a folio itself. |
@@ -522,7 +525,7 @@ A folio's **status** is, after its title, the most important thing about it. It 
 
 A folio may use a status of its own (a lowercase word such as `blocked-on-legal`); validation warns, and boards show it as an extra column.
 
-A folio may also have **no status**: `status` is absent from its `folio.json`. Such a folio is not work to be tracked. It has no board column (boards list it beside the columns, as they list folders), its readiness is `none`, and it is left out of counts of open work. It is otherwise a whole folio, with its conversation, files, CCs, email address and sharing, which suits a hierarchy of documentation or reference material. People **add or remove a status** at any time; hosts and the library take `"none"` (or an empty value) to mean removing it, and `none` is never written as a status. A folio created inside a folio with no status starts with none, unless a status is given; otherwise a sub-folio starts `active`. Sending a client a question on such a folio sets only `waiting_on`, and their answer clears it (5.7.4); neither adds a status.
+A folio may also have **no status**: `status` is absent from its `folio.json`. Such a folio is **content**, not work to be tracked: something kept and updated rather than finished, such as a guide or a catalogue entry. Whether it is current or in use says nothing about its status. It has no board column (boards list it beside the columns, as they list folders), its readiness is `none`, and it is left out of counts of open work. It is otherwise a whole folio, with its conversation, files, CCs, email address and sharing, which suits a hierarchy of documentation or reference material. People **add or remove a status** at any time; hosts and the library take `"none"` (or an empty value) to mean removing it, and `none` is never written as a status. A folio created inside a folio with no status starts with none, unless a status is given; otherwise a sub-folio starts `active`. Sending a client a question on such a folio sets only `waiting_on`, and their answer clears it (5.7.4); neither adds a status.
 
 A folio can be reopened. Closing or archiving a folio must not discard histories, feedback, or artifacts. Moving it between top-level folders is an intentional administrative action involving a fresh permission assessment. `folio.setStatus(status)` changes it; hosts may keep a disposable index of titles and statuses (12.3) and are told of every change through `onManifest`.
 

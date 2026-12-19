@@ -10,7 +10,11 @@ request finished in an afternoon, a two-week website review, an engagement that 
 folder and you should be able to tell what was asked, what was decided, what is being done, by whom, and
 what the evidence is, without the Folio service and without asking anyone.
 
-Use a folio to:
+**A folio can also just be content**: an onboarding guide, a product catalogue, reference notes. Nothing is being
+done, so it has **no status**, and it never shows up as open work. Status is the whole difference: a folio with a
+status is work, a folio without one is content. See "Content: a folio that is not work".
+
+Use a folio for work to:
 
 - **Collect the request and the correspondence.** Forward or drag client emails in; they are kept as
   received, with their senders and recipients.
@@ -276,12 +280,26 @@ to them. Never the team's notes, agents' reports, other files, tasks or history.
   When the client answers there, copy their answer into the folio (**Log their reply**), so the folio shows they
   answered and whose move it is.
 
-### A folio without a status
+### Content: a folio that is not work
 
-A folio does not have to be work. One with **no status** (set the status to "none", or remove it) stays off the
-boards and out of counts of open work and is shown much like a folder, while keeping its conversation, files and
-sharing: use it for documentation, reference material or anything else that is not a piece of work. Folios created
-inside it start with no status too. Do not give such a folio a status unless someone asks for one.
+Folios are folders, so a folio can simply hold something worth keeping. A folio with **no status** (set the status
+to "none", or remove it) is **content**. It stays off the boards and out of counts of open work and is shown much
+like a folder, while keeping its description, conversation, files and sharing.
+
+| It is | Status | Examples |
+|---|---|---|
+| **Work**: someone will finish it | Active, Waiting, Completed... | A client's request, a bug, a project, a step in one |
+| **Content**: it is kept and updated, never finished | None | An onboarding guide, a how-to, an entry in a catalogue, reference notes |
+
+- **Ask "could this ever be completed?"** If not, it is content. Do not make it Active because it is current or in
+  use, and do not mark it Completed because it is written.
+- **Content and work live side by side.** A folder can hold a team's guides next to its requests.
+- **Folios created inside content are content too**: they start with no status.
+- **Work on content is its own folio.** To fix a catalogue entry, create a folio (a bug, an action) with a status,
+  inside the entry if you like, and complete that. The entry itself stays content.
+- **Importing a catalogue or a set of documents?** Create its top folio with status "none" first, then the rest
+  inside it.
+- Do not give content a status unless someone asks for one.
 
 ### Backlog is a decision, made by a person
 

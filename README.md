@@ -1,6 +1,6 @@
 # Folio
 
-**A folio is a folder.** Its files are the complete, portable record of a bounded piece of work: its status, the work inside it (folios inside folios), correspondence, decisions, feedback, artifacts and the git repositories involved. This repository holds the format specification, a guide to using folios, and a JavaScript library and CLI for working with folios (its one dependency is [`@engine9/pii-classifier`](https://www.npmjs.com/package/@engine9/pii-classifier), itself dependency-free).
+**A folio is a folder.** Its files are the complete, portable record of a bounded piece of work: its status, the work inside it (folios inside folios), correspondence, decisions, feedback, artifacts and the git repositories involved. A folio with no status is not work at all, just content: a guide, a catalogue entry, reference notes. This repository holds the format specification, a guide to using folios, and a JavaScript library and CLI for working with folios (its one dependency is [`@engine9/pii-classifier`](https://www.npmjs.com/package/@engine9/pii-classifier), itself dependency-free).
 
 - [`GUIDE.md`](GUIDE.md): **how to use folios**: what they are for, where things go, and what they must not hold (credentials, card and bank numbers, other people's personal data, codebases).
 - [`SPEC.md`](SPEC.md): the product and format specification (living document).
