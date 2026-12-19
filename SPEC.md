@@ -5,6 +5,8 @@
 >
 > **Changes on 16 December 2026 (client waiting):** only a client message that asks something of the team starts the client-waiting clock (5.7.1). A message may say whether it needs a reply (`reply`), set by a host's model, an agent or a person ("No reply needed"); without it, readers look for a question or a request, and the message that opens the thread counts. A team update that records talking with the client (`client_contact`: a meeting, a call) counts as an answer. `clientThread()` gains `waiting: "none"` (the client wrote last and asked nothing) and `ask`, the message the client waits on.
 
+> **Changes on 19 December 2026 (departments):** a host may say which folder holds its clients' folders, and which top-level folders are internal (3.1.1), so a client need not be a top-level folder. Nothing in the portable format changes.
+>
 > **Changes on 19 December 2026 (content):** a folio with no status has a name, **content** (2, 4.3; GUIDE.md "Content: a folio that is not work"). The format is unchanged: no status is still the only marker, with no type or field for it.
 >
 > **Changes on 17 December 2026 (Backlog is a person's decision):** agents never put a folio in `backlog` on their own judgment, internal and product-feedback folios included (GUIDE.md "Backlog is a decision, made by a person"). A host's agent tools may refuse `backlog` unless the call names the person who decided it; folio-server's `create_folio` and `update_folio` take `decided_by` and note the decision in the folio's conversation.
@@ -93,7 +95,7 @@ The application uses clear, stable terminology.
 
 | Term | Definition |
 |---|---|
-| **Client** | Who the work is for, in both senses: the organisation (a top-level folder, with sub-folders for its parts or sub-accounts) and the people on its side (the client CC list, the client thread, the client view). See 2.3. |
+| **Client** | Who the work is for, in both senses: the organisation (a folder: top-level, or one of the clients' folders in a department, 3.1.1; with sub-folders for its parts or sub-accounts) and the people on its side (the client CC list, the client thread, the client view). See 2.3. |
 | **Folio** | One self-contained folder. With a status, it represents a bounded body of work; without one, it is content (4.3). |
 | **Content** | A folio with no status: something kept and updated rather than finished, such as a guide, a catalogue entry or reference notes. It is never open work (4.3). |
 | **Folio type** | Why a folio exists: a project, a request, a bug, a support request, a review... A folio may have no type. `task` is not a folio type (5.8). |
@@ -130,7 +132,7 @@ Folio says **client** for who the work is for, and does not use **account** as a
 decision, made after weighing a rename of every "client" to "account" (engine9's usual word).
 
 - **"Account" is too rigid.** In engine9 an account is a hard record with an `account_id`, and a client often has
-  several (one parent, many sub-accounts). In Folio the organisation is a folder: a top-level folder for the client,
+  several (one parent, many sub-accounts). In Folio the organisation is a folder: one folder for the client (3.1.1),
   sub-folders for its parts or sub-accounts, as deep as needed. Which engine9 account a folder corresponds to is
   implied by the folder, not stored as a hard id; Folio keeps no `account_id`. (If a hard link is ever needed, an
   optional per-folder file holding external ids is the place for it; not built.)
@@ -142,9 +144,9 @@ decision, made after weighing a rename of every "client" to "account" (engine9's
   contacts, what they see, how long they have waited) without a second word. Inside the team, "client" also reads
   correctly for nonprofit and agency work, where the people served are clients of the team.
 
-Where engine9 systems speak of accounts, a client's top-level folder (or one of its sub-folders) is the
+Where engine9 systems speak of accounts, a client's folder (or one of its sub-folders) is the
 corresponding place in Folio. Folio's own deployment still lives in an engine9 account (`E9_ACCOUNT_ID`); that is
-hosting, not a Folio concept. Interfaces say "client" for the top-level folder (for example "All clients" when
+hosting, not a Folio concept. Interfaces say "client" for that folder (for example "All clients" when
 filtering a person's folios).
 
 ---
@@ -271,6 +273,11 @@ acme/                          a top-level folder: one organisation or team (wha
 The rules (3.8 has the detail):
 
 - **A host's accounts are its top-level folders.** There is no separate account object; membership is access granted on the top-level folder (11.2).
+- **Departments and clients.** A host may say what a folder *holds*. One that holds **clients** makes each folder
+  directly inside it one client (`Support/accounts` → `Support/accounts/acme`); the top-level folder around it is the
+  **department**, and the rest of it is the team's own work. A top-level folder marked **internal** (engineering) has no
+  client. With nothing said, a top-level folder is itself one client. This is the host's setting, like access: it is
+  not in the portable folder, and it moves with the folder. `Uncategorized` is never a client.
 - **Access is granted on folders**, at any depth, and flows down (11.2). A folio needs no permission machinery of its own.
 - **Any folder can become a folio** by gaining a `folio.json`, and keeps its contents and any folios inside it.
 

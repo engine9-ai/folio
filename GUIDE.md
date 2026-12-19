@@ -223,8 +223,8 @@ Your mail tool may be any provider's API or MCP server; Folio is the same for al
 
 ## Folders and folios
 
-Everything is a folder. Each organisation or team has a **top-level folder**; inside it, folders group work
-and **folios** hold it. A folio is just a folder with a `folio.json`, so any folder can become one (Make
+Everything is a folder. Each organisation or team has a **top-level folder** (a team's is its **department**:
+Support, Engineering); inside it, folders group work and **folios** hold it. A folio is just a folder with a `folio.json`, so any folder can become one (Make
 Folio), and a folio can hold other folios: a phase of a project, a sub-engagement, something with a narrower
 audience, or one piece of the work. A folio inside a folio is its own record, with its own status, conversation and sharing; the folio around it does
 not see its files, but shows it on its board.
@@ -235,8 +235,10 @@ above stops there. None of this is stored in the folders themselves.
 
 ## Clients
 
-"Client" means who the work is for: the organisation (its top-level folder, with sub-folders for its parts or
-sub-accounts) and the people on its side. Folio does not use "account" as a concept (SPEC 2.3): if another system
+"Client" means who the work is for: the organisation (its folder, with sub-folders for its parts or sub-accounts)
+and the people on its side. A client's folder is a top-level one, or sits with the other clients' folders inside the
+department that looks after them (`Support/accounts/acme`); the rest of that department's folder, and a department
+with no clients, is the team's own work. `client` on a folio says which folder is its client's, or that it has none. Folio does not use "account" as a concept (SPEC 2.3): if another system
 speaks of an account, the matching place in Folio is that client's folder.
 
 A host may let clients into their own folios (a "client view"; SPEC 5.7.2). What a client sees is the **client
