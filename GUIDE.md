@@ -47,7 +47,7 @@ forwarding, `folio add`, or MCP `add_to_folio`) and the folio files it (SPEC 8.6
 | An email | A short record in `comms/` (who, when, what they wrote, a summary); the email itself in `sources/email/`; each attachment in `attachments/<the email>/`. See "Emails" |
 | A data file or log (CSV, TSV, JSON records, JSON Lines, `.log`, spreadsheets, database dumps) | A **summary** in `sources/data/`; the file itself goes to temporary storage (see "Data files and logs") |
 | A comment, a status update, an agent's report, a test attempt | `comms/`, next to the emails: one folder holds the whole conversation, in time order; the extension (`.comment.json`, `.update.json`, `.agent.json`, `.test.json`, `.email.json`) says what each is. Files sent with a message go in `attachments/<the message>/` |
-| Someone to keep informed (a client contact, a Slack channel, a phone for texts) | **CC** on the folio (`folio.json` `cc`), on the **team** list (hears everything, internal notes included) or the **client** list (hears only what is sent to them; the default). Replies that come back from them are credited to them. Whether they are actually sent messages depends on the deployment |
+| Someone to keep informed (a client contact, a Slack channel, a phone for texts) | **CC** on the folio (`folio.json` `cc`), on the **team** list (hears everything, internal notes included) or the **client** list (hears only what is sent to them; the default). Replies that come back from them are credited to them. Whether they are actually sent messages depends on the deployment. You rarely add client contacts by hand: emailing someone does it ("An email goes to whoever is on it") |
 | A task started on a platform (engine9 and the like) | `tasks/<its name>/task.json` (and `output.json`), through MCP `add_task` / `update_task` or `folio task add`; a line in `comms/` when it starts and when it ends |
 | Any other file | `attachments/`, or the folder it was dropped on |
 | A link | `sources/links/` |
@@ -265,6 +265,18 @@ to them. Never the team's notes, agents' reports, other files, tasks or history.
   beside it. The draft stops waiting for approval and becomes the message the client was sent. Marking sent sends
   nothing, so anyone who can write to the folio may do it, client approvers or not: a draft that was posted but
   never marked misleads the next person following up.
+- **An email goes to whoever is on it.** Folio leans on what people expect of email. To and Cc work as in any mail
+  app: name anyone by address, on the folio or not, and Send sends to them. There is no list to set up first.
+  - **Clients join the folio when the email is sent**, so their answers file themselves. They can open the request in
+    the client view, as every client contact can. A draft that is discarded, or fails to send, adds nobody.
+  - **A teammate on Cc gets that email only.** The team list hears everything, and one Cc does not ask for that.
+  - **A new draft is a Reply All**: the people on the latest client email, always including whoever wrote it. With no
+    client email yet, it is every client contact. The folio's team CCs on email are copied. "Message client" starts
+    with the same people ticked.
+  - **Taking someone off the folio** takes them off the next Reply All too, unless they wrote last.
+  - **Agents** put addresses in `to` and `cc`, or leave both out to reply all. Do not call `set_cc` first.
+- **Changing how Folio handles email?** Ask what Gmail or Outlook would do, and do that. If people need a warning to
+  understand a rule, change the rule (SPEC 5.7, "Email first").
 - **Write for the folio's client channel** (SPEC 5.7.5). Every folio has one, set on the client's folder or the
   folio: email unless it says otherwise. Email is a whole email (greeting, sign-off, `subject` as its own field, not
   a "Subject:" line). An Asana comment or a Slack message is not: no greeting, no sign-off, no subject, no "reply to

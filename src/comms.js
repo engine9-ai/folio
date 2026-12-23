@@ -425,9 +425,9 @@ function threadOf(it, cc, team) {
 /**
  * Reply-all: who a new email to the client goes to when nobody says. The people on the newest email of the client
  * thread, either way: its sender and To on To, its Cc on Cc. `items`: folio.comms(); `cc`: the folio's CC list.
- * Clients count only while they are on that list (someone taken off it is not written to again). Teammates on the email
- * stay copied. `skip(address)`: addresses that are not people to write to (the folio's own, the sender). Returns
- * { to, cc } as keys, or null when there is no such email or it does not say (one forwarded in): then it is the client list.
+ * Clients count only while they are on that list (someone taken off it is not written to again), except whoever
+ * wrote the email: a reply always goes to them (a colleague the client brought in). Teammates on the email stay copied. `skip(address)`: addresses that are not people to write to (the folio's own, the sender). Returns
+ * { to, cc, added } (keys, and the entry of a writer not on the list yet), or null when there is no such email or it does not say (one forwarded in): then it is the client list.
  */
 export function replyAllOf(items, { cc = [], team = null, skip = null } = {}) {
   for (const it of items.slice().reverse()) {
@@ -446,7 +446,9 @@ export function replyAllOf(items, { cc = [], team = null, skip = null } = {}) {
     const isTeam = (a) => ccAudience(a.entry) === 'team';
     const keep = (list) => [...new Set(list.map((a) => ccKey(a.entry)))];
     const [onTo, onCc] = [line(to), line(copies)];
-    const clients = (list) => keep(list.filter((a) => a.listed && !isTeam(a)));
+    const writer = it.kind === 'email' && it.direction === 'in' ? line([it.from])[0] : null;
+    const isWriter = (a) => Boolean(writer) && ccKey(a.entry) === ccKey(writer.entry);
+    const clients = (list) => keep(list.filter((a) => (a.listed || isWriter(a)) && !isTeam(a)));
     let main = clients(onTo);
     let copied = clients(onCc).filter((k) => !main.includes(k));
     if (!main.length) [main, copied] = [copied, []];
@@ -454,7 +456,8 @@ export function replyAllOf(items, { cc = [], team = null, skip = null } = {}) {
       if (it.kind === 'email' || onTo.length) return null;
       continue;
     }
-    return { to: main, cc: [...copied, ...keep([...onTo, ...onCc].filter(isTeam))] };
+    const added = writer && !writer.listed && !isTeam(writer) ? [writer.entry] : [];
+    return { to: main, cc: [...copied, ...keep([...onTo, ...onCc].filter(isTeam))], added };
   }
   return null;
 }

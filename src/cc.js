@@ -74,7 +74,8 @@ export function parseCc(input, opts = {}) {
   let o;
   if (input && typeof input === 'object') o = { ...input };
   else {
-    let s = String(input ?? '').trim();
+    // A key ("email:tim@acme.org") names the address after its channel; "email:tim" is not part of it.
+    let s = String(input ?? '').trim().replace(/^email:\s*/i, '');
     if (!s) throw new ValidationError('A CC needs an address: an email, a Slack channel or person, or a phone number');
     o = {};
     const named = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(s);

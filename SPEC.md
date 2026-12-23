@@ -7,7 +7,7 @@
 
 > **Changes on 19 December 2026 (departments):** a host may say which folder holds its clients' folders, and which top-level folders are internal (3.1.1), so a client need not be a top-level folder. Nothing in the portable format changes.
 >
-> **Changes on 23 December 2026 (an email goes to whoever is on it):** an email draft's `to` and `cc` may name anyone by address, on the folio's CC list or not (5.7.3). Sending it is what adds people: clients on the email who were not on the list join it, so their answers are theirs; a teammate copied on one email gets that email only. A draft adds nobody. `folio.replyAll()` gives the people on the newest client email, whom a new draft goes to when nobody says.
+> **Changes on 23 December 2026 (an email goes to whoever is on it):** an email draft's `to` and `cc` may name anyone by address, on the folio's CC list or not (5.7.3). Sending it is what adds people: clients on the email who were not on the list join it, so their answers are theirs; a teammate copied on one email gets that email only. A draft adds nobody. `folio.replyAll()` gives the people on the newest client email, whom a new draft goes to when nobody says. The reason is a rule for all of 5.7: where Folio handles email, it behaves as people expect email to (**Email first**).
 >
 > **Changes on 19 December 2026 (content):** a folio with no status has a name, **content** (2, 4.3; GUIDE.md "Content: a folio that is not work"). The format is unchanged: no status is still the only marker, with no type or field for it.
 >
@@ -678,6 +678,15 @@ It is stored in `folio.json`:
 ]
 ```
 
+**Email first.** Where Folio handles email, To, Cc, Reply and Reply All mean what they mean in any mail app. People already know those rules, so Folio follows them instead of teaching its own:
+
+- What is on the To and Cc lines is who gets the email. Everyone on it is shown, and nobody is left off silently.
+- The CC list **follows from the conversation**. It fills in as people write and are written to, like an address book, and is never something to set up before an email can go.
+- When a host's rule and the email habit disagree, change the rule. A warning that explains the difference is the last resort, not the fix.
+- Being copied once is not joining. A teammate on one Cc gets that email; hearing everything (the `team` list) is a separate choice.
+
+What email does not decide stays as it is: a person approves every message to the client (5.7.3), internal notes never leave the team, and hosts still hold mail from strangers (8.1.4).
+
 **Two buckets.** Each entry's `audience` puts it on one of two lists:
 
 | Audience | Who | Hears |
@@ -690,7 +699,7 @@ An entry without `audience` is a **client**: the safe side, because telling a cl
 - **Per folio.** A folio inside another has its own list; nothing is inherited. Adding or removing a CC is a change to `folio.json` and recorded like any other (5.4). `folio.addCc()`, `removeCc()` and `ccs()` manage it; duplicates (same channel and address, ignoring case) are not added twice.
 - **A reference, not a connection.** Like a repository listing (3.2.1), a CC list works with no integration, and nothing in the folio sends anything. **Delivery is an optional add-on of each hosting deployment**, configured on the host, never in the folio (3.5, 10.3): a copied folio keeps its CC list without gaining the ability to message anyone. Hosts show each entry's live state (delivered on this deployment, or listed only); in the portable library every entry reads as `reference_only`.
 - **What a host passes on.** When delivery is set up, each new message in `comms/` (comments, updates, agents' reports, emails filed there) goes to the folio's **team** CCs, and a message with `to` also goes to exactly those **client** CCs; the CC a message came from never gets its own message back. Imported history is not passed on.
-- **Internal by default; the client is a deliberate choice.** Most messages are for the team, and writing to a client by accident is embarrassing. A host's composer starts on **Internal note**; **Message client** is a deliberate second choice that names each client contact (all ticked, any can be unticked), and the button names who will get it. Agents never send to the client: they write drafts that a person approves (5.7.3).
+- **Internal by default; the client is a deliberate choice.** Most messages are for the team, and writing to a client by accident is embarrassing. A host's composer starts on **Internal note**; **Message client** is a deliberate second choice that names each client contact (those on the newest client email ticked, or all when there is none; any can be changed), and the button names who will get it. Agents never send to the client: they write drafts that a person approves (5.7.3).
 - **Replies are credited.** A message that comes back from a CC (a Slack reply, an SMS, an email from a CC'd address) is posted to `comms/` credited to that person or channel (3.1.2) via `folio.receive()`. Only listed CCs may post this way. A reply from a team CC is part of the team's conversation; a reply from a client CC is part of the client thread.
 
 #### 5.7.1 The client thread and its timing
@@ -729,9 +738,11 @@ remember (`drafts.js`):
   list once it is sent (`joined`: their keys), so what they answer is the client's. A teammate who is not on the list
   (the host's `team(channel, address)` rule says who is one) gets that email only: the team list hears everything,
   which one Cc does not ask for. A draft that is not sent, or fails to send, adds nobody.
-- **Reply all.** `folio.replyAll({ team, skip })` returns `{ to, cc }`: the people on the newest email of the client
+- **Reply all.** `folio.replyAll({ team, skip })` returns `{ to, cc, added }`: the people on the newest email of the client
   thread, less anyone since taken off the folio, or null when there is none or it was forwarded in. Hosts use it for a
   draft that names nobody, falling back to the client list, so a one-off Cc does not get every later email.
+  Whoever wrote that email is always answered, on the folio or not (`added`: their entry): a colleague the client
+  brought in joins the client list when someone replies to them.
 - **Delivering.** `sendDraft(path, { deliver })`: a host that emails (or otherwise delivers) client messages passes
   `deliver({ subject, text, to, cc, added, attachments })` (`added`: entries of the people not on the CC list yet), called before anything is written. What it returns is kept on the
   message as `delivery` (e.g. `{ channel: "email", state: "sent", message_id, to, cc, sent_at }`); if it throws,

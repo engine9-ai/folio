@@ -439,8 +439,9 @@ export class Folio {
    * ({ result, tried, url, environment, expected, actual }); any message may carry `refs`, records in other systems
    * it rests on ([{ system, id, type?, url?, label? }]).
    */
-  async post(kind, text, { subject = null, attachments = [], files = [], actor = defaultActor, via = 'folio-lib', at, to = null, cc = null, drafted = null, delivery = null, test = null, refs = null, clientContact = false } = {}) {
-    const keys = to === null || to === undefined || to === false ? null : await this.clientRecipients(to);
+  async post(kind, text, { subject = null, attachments = [], files = [], actor = defaultActor, via = 'folio-lib', at, to = null, cc = null, drafted = null, delivery = null, test = null, refs = null, clientContact = false, added = null } = {}) {
+    // `added`: an email's recipients as draftRecipients() resolved them, some not on the CC list yet; clients among them join it.
+    const keys = to === null || to === undefined || to === false ? null : added ? to : await this.clientRecipients(to);
     const when = at || this.now();
     const paths = [...attachments];
     if (files?.length) {
@@ -453,7 +454,9 @@ export class Folio {
         paths.push(...results.map((r) => r.path));
       }
     }
-    return postMessage(this, { kind, subject, text, attachments: paths, actor, via, at: when, to: keys, cc: cc?.length ? cc : null, drafted, delivery, test, refs, clientContact });
+    const r = await postMessage(this, { kind, subject, text, attachments: paths, actor, via, at: when, to: keys, cc: cc?.length ? cc : null, drafted, delivery, test, refs, clientContact });
+    const joined = added?.length ? await this.#joinClients(added, { actor, via }) : [];
+    return joined.length ? { ...r, joined } : r;
   }
 
   /**
@@ -561,7 +564,7 @@ export class Folio {
     for (const w of names) if (!addressee(list, w)) throw new ValidationError(`“${typeof w === 'string' ? w : w.address}” is not an email address`);
   }
 
-  /** Who a reply to the client goes to by default, as Reply All in any mail app: { to, cc } keys, or null (replyAllOf). */
+  /** Who a reply to the client goes to by default, as Reply All in any mail app: { to, cc, added }, or null (replyAllOf). */
   async replyAll({ team = null, skip = null } = {}) {
     const cc = (await this.manifest()).manifest.cc || [];
     return replyAllOf(await this.comms({ limit: 0, maxChars: 0, cc, team }), { cc, team, skip });
