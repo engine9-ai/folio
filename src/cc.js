@@ -195,3 +195,24 @@ export function authorChannel(author) {
   if (author.type === 'user' && emailAddress(author.id)) return { channel: 'email', address: emailAddress(author.id) };
   return null;
 }
+
+/**
+ * Who an address on an email's To or Cc line is: the folio's own entry when `who` (a key, an address, "Name
+ * <address>") is on `list`, else a new email entry, on the team when `team(channel, address)` says so and otherwise a
+ * client, marked `listed: false`. Null when it is neither on the list nor an email address.
+ */
+export function addressee(list, who, team = null) {
+  const cur = Array.isArray(list) ? list : [];
+  const keyed = typeof who === 'string' ? cur.find((c) => ccKey(c) === who) : null;
+  if (keyed) return { entry: keyed, listed: true };
+  let want;
+  try {
+    want = typeof who === 'string' ? parseCc(who) : normalizeCc({ channel: 'email', ...who });
+  } catch {
+    return null;
+  }
+  const hit = findCc(cur, want);
+  if (hit) return { entry: hit, listed: true };
+  if (want.channel !== 'email') return null;
+  return { entry: { ...want, audience: team?.('email', want.address) ? 'team' : 'client' }, listed: false };
+}

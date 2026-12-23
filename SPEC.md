@@ -7,6 +7,8 @@
 
 > **Changes on 19 December 2026 (departments):** a host may say which folder holds its clients' folders, and which top-level folders are internal (3.1.1), so a client need not be a top-level folder. Nothing in the portable format changes.
 >
+> **Changes on 23 December 2026 (an email goes to whoever is on it):** an email draft's `to` and `cc` may name anyone by address, on the folio's CC list or not (5.7.3). Sending it is what adds people: clients on the email who were not on the list join it, so their answers are theirs; a teammate copied on one email gets that email only. A draft adds nobody. `folio.replyAll()` gives the people on the newest client email, whom a new draft goes to when nobody says.
+>
 > **Changes on 19 December 2026 (content):** a folio with no status has a name, **content** (2, 4.3; GUIDE.md "Content: a folio that is not work"). The format is unchanged: no status is still the only marker, with no type or field for it.
 >
 > **Changes on 17 December 2026 (Backlog is a person's decision):** agents never put a folio in `backlog` on their own judgment, internal and product-feedback folios included (GUIDE.md "Backlog is a decision, made by a person"). A host's agent tools may refuse `backlog` unless the call names the person who decided it; folio-server's `create_folio` and `update_folio` take `decided_by` and note the decision in the folio's conversation.
@@ -710,21 +712,28 @@ A message to the client is approved by a person, as a property of the tools rath
 remember (`drafts.js`):
 
 - **Drafts.** `folio.draftClientMessage(text, { subject, to })` writes `comms/drafts/<date>-<time>-<slug>.draft.json`
-  (`{ kind: "draft", at, author, via, subject?, text, to: "client" | [cc keys], cc?: [cc keys], attachments? }`). A client message
+  (`{ kind: "draft", at, author, via, subject?, text, to: "client" | [people], cc?: [people], attachments? }`). A client message
   is an email, so its subject is a field of its own (one line, at most 300 characters), not part of the body; a
   "Subject: ..." first line in the text is lifted out into it, and drafts written that way before are read so. Drafts are seen by the team,
   shown as "Draft awaiting approval", never by the client, and are not part of the conversation or its timing.
   `drafts()`, `editDraft()` and `discardDraft()` manage them.
-- **Sending.** `folio.sendDraft(path, { subject?, text?, to? })` posts the draft (with its `subject`) as a message to the client CCs it names,
+- **Sending.** `folio.sendDraft(path, { subject?, text?, to? })` posts the draft (with its `subject`) as a message to the people it names,
   credited to the person sending, with `drafted: { by, at }` recording who wrote it, and removes the draft.
-- **Cc.** An email draft may name `cc`: CCs on the folio by email, client or team, for the email's Cc line rather
-  than To (a partner addressed directly with the rest copied; a colleague copied on the client email). With `to:
-  "client"`, everyone on the client list who is not Cc'd is on To, and at least one must be. Someone on both is on
-  To. `sendDraft` and `markDraftSent` take `cc` to change it, `editDraft` too (`[]` removes it). The message records
-  `to` (every client contact it reached, Cc'd ones included, so the client thread and who may see it read as
-  before) and `cc` (who was on the Cc line); `deliver` gets `to` (the To line) and `cc` separately.
+- **To and Cc.** An email is addressed like any email. `to` and `cc` name people by CC key, address or `Name
+  <address>`, whether or not they are on the folio's CC list; anything else is refused as the draft is written. With
+  `to: "client"`, everyone on the client list who is not Cc'd is on To. Someone on both is on To; at least one person
+  must be on To, and at least one on the email must be a client. `sendDraft` and `markDraftSent` take `to` and `cc` to
+  change them, `editDraft` too (`cc: []` removes it). The message records `to` (every client it reached, Cc'd ones
+  included, so the client thread and who may see it read as before) and `cc` (who was on the Cc line).
+- **Sending adds people; the list is not set up first.** Clients on the email who are not on the CC list join its client
+  list once it is sent (`joined`: their keys), so what they answer is the client's. A teammate who is not on the list
+  (the host's `team(channel, address)` rule says who is one) gets that email only: the team list hears everything,
+  which one Cc does not ask for. A draft that is not sent, or fails to send, adds nobody.
+- **Reply all.** `folio.replyAll({ team, skip })` returns `{ to, cc }`: the people on the newest email of the client
+  thread, less anyone since taken off the folio, or null when there is none or it was forwarded in. Hosts use it for a
+  draft that names nobody, falling back to the client list, so a one-off Cc does not get every later email.
 - **Delivering.** `sendDraft(path, { deliver })`: a host that emails (or otherwise delivers) client messages passes
-  `deliver({ subject, text, to, attachments })`, called before anything is written. What it returns is kept on the
+  `deliver({ subject, text, to, cc, added, attachments })` (`added`: entries of the people not on the CC list yet), called before anything is written. What it returns is kept on the
   message as `delivery` (e.g. `{ channel: "email", state: "sent", message_id, to, cc, sent_at }`); if it throws,
   nothing is recorded and the draft stays, so a message is never shown as sent when it was not.
   `folio.replyContext()` gives the client thread's newest Message-ID, References and subject, for threading.

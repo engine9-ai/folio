@@ -7,11 +7,13 @@ import { DEFAULT_CHANNEL, channelDef } from './channels.js';
  * Drafts of client messages (SPEC 5.7.3). A message to the client is written as a draft first, and a person sends
  * it: agents draft, people approve. A draft is a file in comms/drafts/ (`<date>-<time>-<slug>.draft.json`):
  *
- *   { "kind": "draft", "at", "author", "via", "channel"?, "subject"?, "text", "to": "client" | [cc keys], "cc"?: [cc keys],
+ *   { "kind": "draft", "at", "author", "via", "channel"?, "subject"?, "text", "to": "client" | [people], "cc"?: [people],
  *     "attachments"?, "updated_at"?, "updated_by"? }
  *
- * `cc` (email drafts only): CCs on the folio, client or team, put on the email's Cc line instead of To. With `to`
- * "client", everyone on the client list who is not Cc'd is on To.
+ * An email draft is addressed like any email: `to` and `cc` hold CC keys, addresses or "Name <address>", of people on
+ * the folio's CC list or not. Clients who were not on it join it when the email is sent (Folio.sendDraft); a draft
+ * that is only written, or thrown away, adds nobody. With `to` "client", everyone on the client list who is not Cc'd
+ * is on To.
  *
  * A draft is written for one client channel (SPEC 5.7.5, channels.js): `channel` is its id, absent for email (drafts
  * written before channels are email). An email has a subject line of its own; a draft written with a "Subject: ..."
@@ -35,7 +37,7 @@ const json = (o) => JSON.stringify(o, null, 2) + '\n';
 function cleanTo(to) {
   if (to === undefined || to === null || to === true || to === 'client' || to === 'all') return 'client';
   const list = [].concat(to).map((x) => String(x || '').trim()).filter(Boolean);
-  if (!list.length) return 'client';
+  if (list.length === 1 && list[0] === 'client') return 'client';
   return [...new Set(list)];
 }
 

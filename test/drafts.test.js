@@ -221,7 +221,7 @@ test('a draft with a Cc line: To and Cc split, team CCs may be Cc’d, and the m
   assert.deepEqual(item.cc, delivered.cc);
 });
 
-test('Cc: explicit To wins over Cc, unknown or non-email Ccs are refused, and Cc can be edited away', async () => {
+test('Cc: explicit To wins over Cc, non-email Ccs are refused, and Cc can be edited away', async () => {
   const folio = await make();
   await folio.addCc('Ann Lee <ann@acme.org>', { actor: staff });
   const d = await folio.draftClientMessage('Hi', { to: ['email:tim@acme.org'], cc: ['tim@acme.org', 'ann@acme.org'], actor: agent });
@@ -231,8 +231,8 @@ test('Cc: explicit To wins over Cc, unknown or non-email Ccs are refused, and Cc
   const all = await folio.draftClientMessage('Hi', { cc: ['tim@acme.org', 'ann@acme.org'], actor: agent });
   await assert.rejects(folio.sendDraft(all.path, { actor: staff, deliver }), /put at least one on To/);
   await folio.addCc('#acme', { actor: staff });
-  await assert.rejects(folio.sendDraft(d.path, { cc: ['nobody@else.org'], actor: staff, deliver }), /not CC’d on this folio by email/);
-  await assert.rejects(folio.sendDraft(d.path, { cc: ['slack:#acme'], actor: staff, deliver }), /not CC’d on this folio by email/);
+  await assert.rejects(folio.sendDraft(d.path, { cc: ['nobody'], actor: staff, deliver }), /not an email address/);
+  await assert.rejects(folio.sendDraft(d.path, { cc: ['slack:#acme'], actor: staff, deliver }), /cannot be on Cc/);
   const sent = await folio.sendDraft(d.path, { actor: staff, deliver });
   assert.deepEqual(delivered.to, ['email:tim@acme.org']);
   assert.deepEqual(delivered.cc, ['email:ann@acme.org']);
@@ -252,4 +252,58 @@ test('Cc is email only, and marking a draft sent records its Cc line', async () 
   const r = await folio.markDraftSent(d.path, { how: 'from my own mail', actor: staff });
   assert.deepEqual(r.message.to, ['email:tim@acme.org', 'email:ann@acme.org']);
   assert.deepEqual(r.message.cc, ['email:ann@acme.org']);
+});
+
+const list = async (folio) => ((await folio.manifest()).manifest.cc || []).map((c) => `${c.audience}:${c.address}`);
+
+test('an email goes to whoever is on it: clients join the folio when it is sent, teammates get that email only', async () => {
+  const folio = await Folio.init(new MemoryFs(), { title: 'No CCs yet', now, actor: staff });
+  const d = await folio.draftClientMessage('Hi Doug', { to: ['Doug K <Doug@aspca.org>'], cc: ['ann@aspca.org', 'marisa@engine9.ai'], actor: agent });
+  assert.deepEqual(await list(folio), [], 'a draft adds nobody');
+  await assert.rejects(folio.sendDraft(d.path, { actor: staff, team, deliver: async () => { throw new Error('Gmail said no'); } }), /Gmail/);
+  assert.deepEqual(await list(folio), [], 'nor does one that failed to send');
+  let seen;
+  const sent = await folio.sendDraft(d.path, { actor: staff, team, deliver: async (m) => ((seen = m), { channel: 'email', state: 'sent' }) });
+  assert.deepEqual(seen.to, ['email:doug@aspca.org']);
+  assert.deepEqual(seen.cc, ['email:ann@aspca.org', 'email:marisa@engine9.ai']);
+  assert.equal(seen.added.find((e) => e.address === 'doug@aspca.org').name, 'Doug K');
+  assert.deepEqual(sent.message.to, ['email:doug@aspca.org', 'email:ann@aspca.org']);
+  assert.deepEqual(sent.joined, ['email:doug@aspca.org', 'email:ann@aspca.org']);
+  assert.deepEqual(await list(folio), ['client:doug@aspca.org', 'client:ann@aspca.org']);
+  // Marked sent from someone's own mail: the same.
+  const own = await folio.draftClientMessage('Hi Bo', { to: ['bo@aspca.org'], actor: agent });
+  await folio.markDraftSent(own.path, { actor: staff, team });
+  assert.ok((await list(folio)).includes('client:bo@aspca.org'));
+});
+
+test('a draft thrown away adds nobody; a wrong address is refused as it is written; an email needs a client and a To', async () => {
+  const folio = await make();
+  const d = await folio.draftClientMessage('Hi', { to: ['new@acme.org'], actor: agent });
+  await folio.discardDraft(d.path);
+  assert.deepEqual(await list(folio), ['client:tim@acme.org']);
+  await assert.rejects(folio.draftClientMessage('Hi', { to: ['Doug'], actor: agent }), /“Doug” is not an email address/);
+  const e = await folio.draftClientMessage('Hi', { to: ['marisa@engine9.ai'], actor: agent });
+  await assert.rejects(folio.editDraft(e.path, { cc: ['Ann'], actor: staff }), /not an email address/);
+  await assert.rejects(folio.sendDraft(e.path, { actor: staff, team }), /Everyone on this email is on the team/);
+  await assert.rejects(folio.sendDraft(e.path, { to: [], actor: staff, team }), /at least one person on To/);
+  await folio.editDraft(e.path, { to: [], actor: staff });
+  await assert.rejects(folio.sendDraft(e.path, { actor: staff, team }), /at least one person on To/, 'an emptied To is not the whole client list');
+});
+
+test('replyAll: the people on the newest client email, not everyone on the client list', async () => {
+  const folio = await make();
+  await folio.addCc('Ann Lee <ann@acme.org>', { actor: staff });
+  await folio.addCc('Bo <bo@acme.org>', { actor: staff });
+  const skip = (a) => /^folio\+/.test(a);
+  assert.equal(await folio.replyAll({ team, skip }), null, 'no email yet');
+  await folio.addEmail({ from: 'Ann Lee <ann@acme.org>', to: 'marisa@engine9.ai, folio+fol-x@engine9.ai', cc: '"Thornburg, Tim" <tim@acme.org>, gone@acme.org', subject: 'Q', message_id: '<1@a>', date: '2026-11-12T10:00:00Z', text: 'A question?' }, { actor: staff });
+  assert.deepEqual(await folio.replyAll({ team, skip }), { to: ['email:ann@acme.org'], cc: ['email:tim@acme.org', 'email:marisa@engine9.ai'] });
+  // Then one to Bo alone: the next goes to Bo alone. Sent by someone on the team list, its Cc line still reads.
+  await folio.addCc({ channel: 'email', address: 'chris@engine9.ai', audience: 'team' }, { actor: staff });
+  const d = await folio.draftClientMessage('Hi Bo', { to: ['bo@acme.org'], cc: ['ann@acme.org'], actor: agent });
+  await folio.sendDraft(d.path, { actor: staff, team });
+  assert.deepEqual(await folio.replyAll({ team, skip }), { to: ['email:bo@acme.org'], cc: ['email:ann@acme.org'] });
+  // Taken off the folio: not written to again.
+  await folio.removeCc('email:ann@acme.org', { actor: staff });
+  assert.deepEqual(await folio.replyAll({ team, skip }), { to: ['email:bo@acme.org'], cc: [] });
 });

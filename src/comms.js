@@ -2,7 +2,7 @@ import { ValidationError } from './errors.js';
 import { utcTimestamp } from './time.js';
 import { cleanEmailText, forwardedHeaders, helpdeskNotice, parseEmail } from './email.js';
 import { scrubText } from './privacy.js';
-import { authorChannel, ccAudience, ccKey, findCc } from './cc.js';
+import { addressee, authorChannel, ccAudience, ccKey, findCc } from './cc.js';
 
 /**
  * Communications: every piece of back-and-forth about the work lives in ONE folder, `comms/`, whatever it is.
@@ -365,7 +365,8 @@ export async function readComms(folio, { limit = 200, maxChars = 4000, read, cc 
       const from = authorChannel(it.kind === 'email' ? { type: 'email', id: it.from } : it.author);
       const hit = from && findCc(cc, from);
       if (hit) {
-        it.cc = ccKey(hit);
+        // A message's own Cc line (an array) is kept: its author being a CC says nothing new.
+        if (!Array.isArray(it.cc)) it.cc = ccKey(hit);
         if (hit.name && !it.author.name) it.author = { ...it.author, name: hit.name };
       }
     }
@@ -421,14 +422,53 @@ function threadOf(it, cc, team) {
   return { thread: 'team' };
 }
 
+/**
+ * Reply-all: who a new email to the client goes to when nobody says. The people on the newest email of the client
+ * thread, either way: its sender and To on To, its Cc on Cc. `items`: folio.comms(); `cc`: the folio's CC list.
+ * Clients count only while they are on that list (someone taken off it is not written to again). Teammates on the email
+ * stay copied. `skip(address)`: addresses that are not people to write to (the folio's own, the sender). Returns
+ * { to, cc } as keys, or null when there is no such email or it does not say (one forwarded in): then it is the client list.
+ */
+export function replyAllOf(items, { cc = [], team = null, skip = null } = {}) {
+  for (const it of items.slice().reverse()) {
+    if (it.thread !== 'client' || it.hidden_from_client || it.pending) continue;
+    let to;
+    let copies;
+    if (it.kind === 'email') {
+      if (it.forwarded) return null;
+      to = [...(it.direction === 'in' ? [it.from] : []), ...splitHeader(it.to_header)];
+      copies = splitHeader(it.cc_header);
+    } else if (it.direction === 'out') {
+      copies = Array.isArray(it.cc) ? it.cc : [];
+      to = [...it.to.filter((k) => !copies.includes(k)), ...[].concat(it.delivery?.to || [])];
+    } else continue;
+    const line = (list) => list.map((w) => addressee(cc, w, team)).filter((a) => a && a.entry.channel === 'email' && !skip?.(a.entry.address));
+    const isTeam = (a) => ccAudience(a.entry) === 'team';
+    const keep = (list) => [...new Set(list.map((a) => ccKey(a.entry)))];
+    const [onTo, onCc] = [line(to), line(copies)];
+    const clients = (list) => keep(list.filter((a) => a.listed && !isTeam(a)));
+    let main = clients(onTo);
+    let copied = clients(onCc).filter((k) => !main.includes(k));
+    if (!main.length) [main, copied] = [copied, []];
+    if (!main.length) {
+      if (it.kind === 'email' || onTo.length) return null;
+      continue;
+    }
+    return { to: main, cc: [...copied, ...keep([...onTo, ...onCc].filter(isTeam))] };
+  }
+  return null;
+}
+
+const splitHeader = (field) => String(field || '').split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((x) => x.trim()).filter(Boolean);
+
 const FORWARD_SUBJECT = /^\s*(?:\[[^\]]*\]\s*)?(?:fwd?|fw)\s*:/i;
 
 /** The people an email was sent to (To and Cc), as { channel: "email", address }. */
 function recipientsOf(it) {
   const out = [];
   for (const field of [it.to_header, it.cc_header]) {
-    for (const part of String(field || '').split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/)) {
-      const who = authorChannel({ type: 'email', id: part.trim() });
+    for (const part of splitHeader(field)) {
+      const who = authorChannel({ type: 'email', id: part });
       if (who?.address && who.address.includes('@')) out.push(who);
     }
   }
